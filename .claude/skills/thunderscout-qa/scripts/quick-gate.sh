@@ -6,7 +6,8 @@ set -u
 MAX_BLOCKS=2
 FORCE=0; VERBOSE=0
 for a in "$@"; do case "$a" in --force) FORCE=1;; --verbose) VERBOSE=1;; esac; done
-[ "${SKIP_QA_GATE:-0}" = "1" ] && { echo "quick-gate: skipped (SKIP_QA_GATE=1)"; exit 0; }
+# SKIP_QA_GATE only silences the hook; an explicit --force (the skill) always runs.
+[ "${SKIP_QA_GATE:-0}" = "1" ] && [ $FORCE = 0 ] && { echo "quick-gate: skipped (SKIP_QA_GATE=1)"; exit 0; }
 
 # --- hook input ------------------------------------------------------------------------------
 INPUT=""; [ $FORCE = 0 ] && [ ! -t 0 ] && INPUT=$(cat 2>/dev/null || true)

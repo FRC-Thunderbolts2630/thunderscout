@@ -21,7 +21,7 @@ emit() { # rule, lines
 }
 HITS=0
 emit A1 "$(grep -rn '@/game/2026' src --include=*.ts --include=*.tsx | grep -v '^src/game' | grep -v '\.test\.ts:')"
-emit A2 "$(grep -rl "'use client'" src | xargs -r grep -ln 'supabase-server\|@/app/lib/db/\|@/app/lib/auth/session\|event-analytics' 2>/dev/null | sed 's/$/:1: server-only module imported from a client file/')"
+emit A2 "$(grep -rl "'use client'" src | xargs -r grep -n 'supabase-server\|@/app/lib/db/\|@/app/lib/auth/session\|/analytics/event-analytics' 2>/dev/null | grep -v 'import type' | sed 's/$/ server-only module imported from a client file/')"
 emit A2 "$(grep -rn 'process.env.SUPABASE_SERVICE_ROLE_KEY\|NEXT_PUBLIC_SUPABASE' src | grep -v 'supabase-server.ts')"
 emit A3 "$(for f in $(find src/app/api -name route.ts); do grep -qE 'requireSession|requireAdmin' "$f" || case "$f" in *api/health/*|*api/cron/*|*api/auth/login/*|*api/auth/session/*|*api/auth/logout/*|*api/auth/me/*) ;; *) echo "$f:1: no requireSession/requireAdmin";; esac; done)"
 emit A4 "$(find src/app/api/admin src/app/api/export src/app/api/analytics -name route.ts | xargs -r grep -L 'requireAdmin' | sed 's/$/:1: admin-only route without requireAdmin/')"
