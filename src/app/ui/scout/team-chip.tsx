@@ -1,0 +1,28 @@
+import clsx from 'clsx';
+import Link from 'next/link';
+import type { Alliance } from '@/app/lib/types';
+
+/** Team number pill, tinted by alliance; our team gets a brand ring. */
+export function TeamChip({ team, alliance, ours, href, className, size = 'md', onClick, selected }: {
+    team: number;
+    alliance?: Alliance;
+    ours?: boolean;
+    href?: string;
+    className?: string;
+    size?: 'sm' | 'md';
+    onClick?: () => void;
+    selected?: boolean;
+}) {
+    const cls = clsx(
+        'inline-flex items-center justify-center rounded-lg font-display font-bold tabular-nums tracking-tight transition-colors',
+        size === 'sm' ? 'h-7 px-2 text-sm' : 'h-9 px-2.5 text-base',
+        alliance === 'red' ? 'bg-danger/10 text-danger' : alliance === 'blue' ? 'bg-info/10 text-info' : 'bg-surface-3 text-fg',
+        ours && 'ring-1 ring-brand/70',
+        selected && 'ring-2 ring-brand',
+        (href || onClick) && 'focus-ring hover:brightness-125 cursor-pointer',
+        className
+    );
+    if (href) return <Link href={href} className={cls}>{team}</Link>;
+    if (onClick) return <button type="button" onClick={onClick} className={cls}>{team}</button>;
+    return <span className={cls}>{team}</span>;
+}

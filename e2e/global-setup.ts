@@ -1,0 +1,18 @@
+import { request } from '@playwright/test';
+import config from '../playwright.config';
+import { cleanupQa } from './helpers';
+
+// Start from a clean slate even if a previous run was aborted.
+export default async function globalSetup() {
+    const baseURL = config.use?.baseURL as string;
+    const ctx = await request.newContext({ baseURL });
+    try {
+        const health = await ctx.get('/api/health');
+        if (!health.ok()) return;
+        await cleanupQa(ctx);
+    } catch (e) {
+        console.warn('[qa setup] cleanup skipped:', (e as Error).message);
+    } finally {
+        await ctx.dispose();
+    }
+}
