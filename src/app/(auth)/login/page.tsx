@@ -126,7 +126,7 @@ function Login() {
                     {step === 'user' && (
                         <form onSubmit={submitUser} className="space-y-4">
                             <div>
-                                <h1 className="font-display text-xl font-bold tracking-tight">Welcome, Thunderbolt</h1>
+                                <h1 className="font-display text-xl font-bold tracking-tight">Welcome, Thunderbolts</h1>
                                 <p className="mt-1 text-sm text-fg-muted">Sign in with the username your scouting lead gave you.</p>
                             </div>
                             <Field label="Username" htmlFor="username" error={error}>
