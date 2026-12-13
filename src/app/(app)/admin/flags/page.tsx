@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { FlagsAdmin } from '@/app/ui/admin/flags-admin';
 
 export default function Page() {
-    return <ComingSoon title="Flags" phase="the admin phases" />;
+    return <FlagsAdmin />;
 }

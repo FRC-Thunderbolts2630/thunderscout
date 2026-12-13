@@ -10,7 +10,8 @@ export const qaName = (label: string) => `${QA_PREFIX} ${label} ${Date.now().toS
 export function trackConsoleErrors(page: Page): string[] {
     const errors: string[] = [];
     page.on('console', msg => {
-        if (msg.type() === 'error' && !/favicon|sw\.js|service worker/i.test(msg.text())) errors.push(msg.text());
+        // 401/403 resource logs are expected (wrong passcode, signed-out probes); everything else is a bug.
+        if (msg.type() === 'error' && !/favicon|sw\.js|service worker|status of 40[13]/i.test(msg.text())) errors.push(msg.text());
     });
     page.on('pageerror', err => errors.push(err.message));
     return errors;
@@ -27,7 +28,7 @@ export async function loginAs(page: Page, name: string, opts: { admin?: boolean 
         await existing.click();
     } else {
         await page.getByRole('button', { name: "I'm not on the list" }).click();
-        await page.getByLabel('Your name').fill(name);
+        await page.getByRole('textbox', { name: 'Your name', exact: true }).fill(name);
     }
     await page.getByRole('button', { name: 'Start scouting' }).click();
     await expect(page).toHaveURL(/\/($|\?)/);
@@ -38,7 +39,7 @@ export async function unlockAdmin(page: Page) {
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Unlock admin' }).click();
     await page.getByLabel('Admin passcode').fill(ADMIN_PASSCODE);
-    await page.getByRole('button', { name: 'Unlock' }).click();
+    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(page.getByText('Admin', { exact: true }).first()).toBeVisible();
 }
 

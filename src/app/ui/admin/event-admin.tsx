@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowPathIcon, CalendarDaysIcon, CheckCircleIcon, ExclamationTriangleIcon, PlusIcon, TrashIcon, BeakerIcon, ClockIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, CalendarDaysIcon, CheckCircleIcon, ExclamationTriangleIcon, PlusIcon, TrashIcon, BeakerIcon, ClockIcon, TableCellsIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button, IconButton } from '@/app/ui/primitives/button';
@@ -30,6 +30,7 @@ export function EventAdmin() {
     const [create, setCreate] = useState<null | 'tba' | 'manual' | 'demo'>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
     const [log, setLog] = useState<{ eventId: number; entries: SyncLogEntry[] } | null>(null);
+    const [schedule, setSchedule] = useState<EventSummary | null>(null);
 
     const load = useCallback(async () => {
         try { setData(await api<EventsResponse>('/api/admin/events')); setError(null); }
@@ -68,6 +69,17 @@ export function EventAdmin() {
     const showLog = async (e: EventSummary) => {
         const res = await api<{ syncLog: SyncLogEntry[] }>(`/api/admin/events/${e.id}`);
         setLog({ eventId: e.id, entries: res.syncLog });
+    };
+
+    const simulate = async (e: EventSummary) => {
+        if (!(await confirm({ title: `Simulate scouting data for ${e.name}?`, message: 'Existing simulated reports for this event are replaced. Real reports are kept.', confirmLabel: 'Simulate' }))) return;
+        setBusyId(e.id);
+        try {
+            const r = await api<{ reports: number; pits: number; matches: number }>(`/api/admin/events/${e.id}/simulate`, { method: 'POST' });
+            toast({ type: 'success', message: `Simulated ${r.reports} reports and ${r.pits} pit reports over ${r.matches} matches.` });
+            load();
+        } catch (err) { toast({ type: 'error', message: (err as Error).message }); }
+        finally { setBusyId(null); }
     };
 
     const setClock = async (e: EventSummary, ordinal: number | null) => {
@@ -136,7 +148,9 @@ export function EventAdmin() {
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         {!active && <Button size="sm" variant="outline" onClick={() => setActive(e)}><CheckCircleIcon className="w-4 h-4" /> Set active</Button>}
-                                        {e.source === 'tba' && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => sync(e)} title="Sync schedule, results, rankings and EPA"><ArrowPathIcon className="w-4 h-4" /> Sync</Button>}
+                                        {e.source === 'tba' && !e.isDemo && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => sync(e)} title="Sync schedule, results, rankings and EPA"><ArrowPathIcon className="w-4 h-4" /> Sync</Button>}
+                                        {e.source === 'manual' && <Button size="sm" variant="secondary" onClick={() => setSchedule(e)}><TableCellsIcon className="w-4 h-4" /> Schedule</Button>}
+                                        {(e.isDemo || e.source === 'manual') && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => simulate(e)} title="Generate simulated scouting data"><SparklesIcon className="w-4 h-4" /> Simulate</Button>}
                                         <IconButton label="Sync log" size="sm" onClick={() => showLog(e)}><ClockIcon className="w-4 h-4" /></IconButton>
                                         <IconButton label={`Delete ${e.name}`} size="sm" variant="danger" onClick={() => remove(e)}><TrashIcon className="w-4 h-4" /></IconButton>
                                     </div>
@@ -148,6 +162,7 @@ export function EventAdmin() {
                 </div>
             </PageBody>
             {create && <CreateEventDialog kind={create} onClose={() => setCreate(null)} onCreated={() => { setCreate(null); load(); }} />}
+            {schedule && <ScheduleDialog event={schedule} onClose={() => setSchedule(null)} onDone={() => { setSchedule(null); load(); }} />}
             {log && (
                 <Dialog title="Sync log" onClose={() => setLog(null)} size="md">
                     {log.entries.length === 0 ? <p className="text-sm text-fg-muted pb-3">No syncs yet.</p> : (
@@ -241,6 +256,34 @@ function CreateEventDialog({ kind, onClose, onCreated }: { kind: 'tba' | 'manual
                     Make it the active event for everyone
                 </label>
                 {kind === 'demo' && <p className="text-xs text-fg-subtle">Creating a demo pulls the event from TBA and simulates about six reports per match; it takes 10–30 seconds.</p>}
+            </form>
+        </Dialog>
+    );
+}
+
+function ScheduleDialog({ event, onClose, onDone }: { event: EventSummary; onClose: () => void; onDone: () => void }) {
+    const toast = useToast();
+    const [text, setText] = useState('');
+    const [replace, setReplace] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const lines = text.split('\n').filter(l => l.trim()).length;
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault(); setBusy(true); setError(null);
+        try {
+            const r = await api<{ upserted: number; skipped: string[]; teams: number }>(`/api/admin/events/${event.id}/schedule`, { body: { text, replace } });
+            toast({ type: 'success', message: `${r.upserted} matches imported, ${r.teams} teams${r.skipped.length ? `, ${r.skipped.length} line(s) skipped` : ''}.` });
+            onDone();
+        } catch (err) { setError(err instanceof ApiError ? err.message : 'Import failed'); setBusy(false); }
+    };
+    return (
+        <Dialog title={`Schedule for ${event.name}`} description="Paste one match per line: match, red1, red2, red3, blue1, blue2, blue3 (optional time). Tabs from a spreadsheet work." onClose={onClose} size="md"
+            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="schedule-form" loading={busy} disabled={!text.trim()}>Import {lines ? `${lines} lines` : ''}</Button></>}>
+            <form id="schedule-form" onSubmit={submit} className="space-y-3 pb-2">
+                <textarea aria-label="Schedule text" value={text} onChange={e => setText(e.target.value)} rows={10} placeholder={'1\t2630\t1690\t3339\t1577\t4590\t1574\n2\t…'}
+                    className="w-full rounded-xl bg-surface border border-line/12 px-3 py-2 font-mono text-[13px] text-fg placeholder:text-fg-subtle outline-none focus:border-brand focus:ring-2 focus:ring-brand/25" />
+                <label className="flex items-center gap-2.5 text-sm cursor-pointer"><input type="checkbox" className="w-4 h-4 rounded accent-[rgb(var(--c-brand))]" checked={replace} onChange={e => setReplace(e.target.checked)} /> Replace the existing schedule</label>
+                {error && <p className="text-red-400 text-xs" role="alert">{error}</p>}
             </form>
         </Dialog>
     );

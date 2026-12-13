@@ -51,6 +51,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         const cached = readCache();
         if (cached) setSessionState(cached);
+        // On the login page with nothing cached there is no session to confirm: skip the 401 round-trip.
+        if (!cached && window.location.pathname === '/login') { setReady(true); return; }
         refresh().finally(() => setReady(true));
     }, [refresh]);
 

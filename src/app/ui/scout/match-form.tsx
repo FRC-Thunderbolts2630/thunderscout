@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { CheckCircleIcon, ExclamationTriangleIcon, PlayIcon, XCircleIcon, ArrowsRightLeftIcon, ArrowPathIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { CheckCircleIcon, ExclamationTriangleIcon, PlayIcon, XCircleIcon, ArrowsRightLeftIcon, ArrowPathIcon, PaperAirplaneIcon, PlayCircleIcon } from '@heroicons/react/24/outline';
 import { gameForYear } from '@/game';
 import { STAGES, STAGE_LABELS, type Stage } from '@/game/types';
 import { PageHeader } from '@/app/ui/primitives/page-header';
@@ -25,6 +25,7 @@ import { enqueue } from '@/app/lib/offline/outbox';
 import { syncNow } from '@/app/lib/offline/sync-engine';
 import { matchDraftId } from '@/app/lib/offline/use-outbox';
 import { STATIONS, matchLabel, stationLabel, teamAtStation, type Match, type MatchReportInput, type Station } from '@/app/lib/types';
+import { Submitted } from '@/app/ui/scout/submitted-view';
 
 type Step = Stage | 'review';
 const STEPS: Step[] = [...STAGES, 'review'];
@@ -52,6 +53,7 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
     const [startedAt, setStartedAt] = useState<string | undefined>();
     const [undo, setUndo] = useState<UndoEntry[]>([]);
     const [submitting, setSubmitting] = useState(false);
+    const [submittedId, setSubmittedId] = useState<string | null>(null);
     const [switchMenu, setSwitchMenu] = useState<DOMRect | null>(null);
     const openedAt = useRef(Date.now());
     const timer = useMatchTimer(startedAt, game?.matchSeconds ?? { auto: 20, teleop: 140 });
@@ -82,24 +84,28 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
         return () => clearTimeout(t);
     }, [answers, draftId, event, team, matchKey, station, step, startedAt]);
 
+    const answersRef = useRef<Record<string, unknown> | null>(null);
+    answersRef.current = answers;
+
     const set = useCallback((id: string, value: unknown, meta?: { label?: string }) => {
-        setAnswers(prev => {
-            if (!prev) return prev;
-            const entry: UndoEntry = { id, prev: prev[id], next: value, label: meta?.label ?? id };
-            setUndo(u => [...u.slice(-29), entry]);
-            return { ...prev, [id]: value };
-        });
+        const prev = answersRef.current;
+        if (!prev) return;
+        const entry: UndoEntry = { id, prev: prev[id], next: value, label: meta?.label ?? id };
+        const next = { ...prev, [id]: value };
+        answersRef.current = next;
+        setAnswers(next);
+        setUndo(u => [...u.slice(-29), entry]);
         setTouched(t => new Set(t).add(id));
     }, []);
 
     const doUndo = () => {
-        setUndo(u => {
-            const last = u[u.length - 1];
-            if (!last) return u;
-            setAnswers(prev => (prev ? { ...prev, [last.id]: last.prev } : prev));
-            toast({ type: 'info', message: `Undid ${last.label}`, duration: 2500 });
-            return u.slice(0, -1);
-        });
+        const last = undo[undo.length - 1];
+        if (!last || !answersRef.current) return;
+        const next = { ...answersRef.current, [last.id]: last.prev };
+        answersRef.current = next;
+        setAnswers(next);
+        setUndo(u => u.slice(0, -1));
+        toast({ type: 'info', message: `Undid ${last.label}`, duration: 2500 });
     };
 
     const noShow = !!(answers && game && answers[game.noShowId] === true);
@@ -148,10 +154,13 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
         await enqueue(report, `${match ? matchLabel(match) : matchKey} · ${stationLabel(station)} · ${team}`);
         if (draftId) await db().drafts.delete(draftId);
         syncNow();
-        router.replace(`/scout/submitted?report=${id}`);
+        // Rendered in place (no navigation) so it works with no connection; the URL still deep-links.
+        window.history.replaceState(null, '', `/scout/submitted?report=${id}`);
+        setSubmittedId(id);
     };
 
     // ---- loading / errors
+    if (submittedId) return <div className="flex flex-col h-dvh"><Submitted id={submittedId} /></div>;
     if (loading && !bundle) return <FormShell title="Loading…" loading />;
     if (!event || !game) return <FormShell title="No active event"><p className="p-6 text-fg-muted">Ask a scouting lead to set up the event.</p></FormShell>;
     if (!match && !team) {
@@ -213,6 +222,12 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
                                 </Button>
                             )}
                             <p className="text-xs text-fg-subtle text-center">Tap when the match starts to sync the timer. You can skip it and just count.</p>
+                            {event.isDemo && match?.videos?.some(v => v.type === 'youtube') && (
+                                <a href={`https://www.youtube.com/watch?v=${match.videos.find(v => v.type === 'youtube')!.key}`} target="_blank" rel="noopener"
+                                    className="focus-ring flex items-center justify-center gap-2 h-12 rounded-lg border border-violet-400/30 bg-violet-400/[0.08] text-violet-300 font-semibold text-sm hover:bg-violet-400/15">
+                                    <PlayCircleIcon className="w-5 h-5" /> Watch this match (practice scouting)
+                                </a>
+                            )}
                             {sectionsFor('pregame').map(sec => <FormSection key={sec.id} section={sec} answers={answers} set={set} hideTitle />)}
                             {!noShow && <Button type="button" variant="danger" size="lg" className="w-full" onClick={markNoShow}><XCircleIcon className="w-5 h-5" /> Robot did not show</Button>}
                         </>

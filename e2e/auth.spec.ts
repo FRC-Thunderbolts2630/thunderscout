@@ -8,15 +8,15 @@ test.describe('auth', () => {
         await expect(page).toHaveURL(/\/login\?next=%2Fsettings/);
         await page.getByLabel('Team passcode').fill('wrong');
         await page.getByRole('button', { name: 'Continue' }).click();
-        await expect(page.getByRole('alert')).toContainText("didn't work");
+        await expect(page.getByText("That passcode didn't work.")).toBeVisible();
         await page.getByLabel('Team passcode').fill(TEAM_PASSCODE);
         await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByRole('button', { name: "I'm not on the list" }).click();
         const name = qaName('scouter');
-        await page.getByLabel('Your name').fill(name);
+        await page.getByRole('textbox', { name: 'Your name', exact: true }).fill(name);
         await page.getByRole('button', { name: 'Start scouting' }).click();
         await expect(page).toHaveURL(/\/settings/);
-        await expect(page.getByText(name)).toBeVisible();
+        await expect(page.getByText(name).first()).toBeVisible();
         expect(errors).toEqual([]);
     });
 
@@ -25,11 +25,12 @@ test.describe('auth', () => {
         await page.goto('/admin');
         await expect(page.getByRole('heading', { name: 'Admin passcode needed' })).toBeVisible();
         await page.getByLabel('Admin passcode').fill('nope');
-        await page.getByRole('button', { name: 'Unlock' }).click();
-        await expect(page.getByRole('alert')).toContainText("didn't work");
+        await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+        await expect(page.getByText("That admin passcode didn't work.")).toBeVisible();
         await page.getByLabel('Admin passcode').fill(ADMIN_PASSCODE);
-        await page.getByRole('button', { name: 'Unlock' }).click();
-        await expect(page.getByRole('link', { name: /^Event/ })).toBeVisible();
+        await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Admin', level: 1 })).toBeVisible();
+        await expect(page.getByRole('link', { name: /^Event/ }).first()).toBeVisible();
     });
 
     test('API enforces session and role', async ({ request }) => {

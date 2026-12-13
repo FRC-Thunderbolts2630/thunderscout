@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CameraIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/app/lib/offline/db';
@@ -17,7 +17,8 @@ async function shrink(file: File): Promise<Blob> {
 
 /** Camera/file picker; photos are kept in IndexedDB under `reportId` until the report syncs. */
 export function PhotoInput({ id, label, reportId, max = 4 }: { id: string; label: string; reportId: string; max?: number }) {
-    const photos = useLiveQuery(() => db().photos.where('reportId').equals(reportId).toArray(), [reportId], []) ?? [];
+    const photosLive = useLiveQuery(() => db().photos.where('reportId').equals(reportId).toArray(), [reportId]);
+    const photos = useMemo(() => photosLive ?? [], [photosLive]);
     const [urls, setUrls] = useState<Record<string, string>>({});
     useEffect(() => {
         const next: Record<string, string> = {};

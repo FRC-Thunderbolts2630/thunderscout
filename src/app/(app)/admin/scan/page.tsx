@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { ScanAdmin } from '@/app/ui/admin/scan-admin';
 
 export default function Page() {
-    return <ComingSoon title="Scan" phase="the admin phases" />;
+    return <ScanAdmin />;
 }

@@ -103,7 +103,7 @@ function Login() {
                                     <TextInput aria-label="Find your name" placeholder="Find your name…" value={query} onChange={e => setQuery(e.target.value)} className="pl-9" autoFocus />
                                 </div>
                             )}
-                            <div role="radiogroup" aria-label="Your name" className="grid grid-cols-2 gap-2 max-h-[40vh] overflow-y-auto overscroll-contain -mx-1 px-1 py-1">
+                            <div role="radiogroup" aria-label="Pick your name" className="grid grid-cols-2 gap-2 max-h-[40vh] overflow-y-auto overscroll-contain -mx-1 px-1 py-1">
                                 {filtered.map(s => (
                                     <button key={s.id} type="button" role="radio" aria-checked={picked === s.name} disabled={busy}
                                         onClick={() => { setPicked(s.name); setAdding(false); }}

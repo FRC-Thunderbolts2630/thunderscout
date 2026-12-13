@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { ExportAdmin } from '@/app/ui/admin/export-admin';
 
 export default function Page() {
-    return <ComingSoon title="Export" phase="the admin phases" />;
+    return <ExportAdmin />;
 }

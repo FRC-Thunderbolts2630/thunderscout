@@ -7,6 +7,7 @@ const PORT = Number(process.env.QA_PORT ?? 3123);
 // removed in global-teardown.ts.
 export default defineConfig({
     testDir: './e2e',
+    testIgnore: process.env.SHOTS ? [] : ['**/tools/**'],
     workers: 1,                // tests share one database
     fullyParallel: false,
     retries: 0,

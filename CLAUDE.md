@@ -14,7 +14,8 @@ analytics, match strategy, admin tooling. Same design system and Supabase projec
 ## Commands
 - `pnpm dev` · `pnpm build` · `pnpm lint` · `pnpm typecheck` · `pnpm test` (vitest) · `pnpm test:e2e` (Playwright, port 3123, real Supabase, `__qa__` fixtures)
 - `pnpm db:push` applies `supabase/migrations` (link once with `supabase link`).
-- Full QA: `.claude/skills/thunderscout-qa` (when present).
+- Full QA: the `thunderscout-qa` skill (`.claude/skills/thunderscout-qa`). Local Supabase stack: `npx supabase start`; `.env.local` points at it, production values in `.env.prod.local`.
+- Docs: `docs/adding-a-season.md`, `docs/deploy.md`.
 
 ## Conventions
 - UI primitives in `src/app/ui/primitives` are shared with ThunderPick; add new shared components next to them, keep ThunderPick's class patterns (cards `rounded-2xl border border-line/[0.08] bg-surface`, inputs `h-11 rounded-xl`, heroicons only, `.focus-ring`, dialogs become bottom sheets on phones).

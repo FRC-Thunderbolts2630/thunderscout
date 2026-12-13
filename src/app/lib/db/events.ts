@@ -104,3 +104,10 @@ export async function setEventTeams(eventId: number, teamNumbers: number[]): Pro
         must(await sb.from('event_teams').insert(unique.map(n => ({ event_id: eventId, team_number: n }))), 'insert event teams');
     }
 }
+
+/** Event that owns a match key (`<eventKey>_qm12`). */
+export async function getEventByKeyPrefix(matchKey: string): Promise<EventSummary | null> {
+    const idx = matchKey.lastIndexOf('_');
+    if (idx <= 0) return null;
+    return getEventByKey(matchKey.slice(0, idx));
+}

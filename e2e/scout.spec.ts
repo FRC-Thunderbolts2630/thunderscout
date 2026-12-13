@@ -86,11 +86,11 @@ test.describe('match scouting', () => {
     });
 
     test('offline: the report waits in the outbox and syncs when back online @phone', async ({ page, context }) => {
+        // In dev the service worker is off, so open the form online, then drop the connection.
         await loginAs(page, qaName('offline'));
-        await page.goto('/');
-        await expect(page.getByRole('heading', { name: /^Hi/ })).toBeVisible();
-        await context.setOffline(true);
         await page.goto('/scout/' + (await activeKey(page)) + '_qm3/red2');
+        await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'pregame');
+        await context.setOffline(true);
         await page.getByRole('button', { name: 'Start without timer' }).click();
         await page.getByRole('button', { name: 'Add 10 to Auto fuel scored' }).click();
         await page.getByRole('button', { name: 'Next: Teleop' }).click();
@@ -102,10 +102,10 @@ test.describe('match scouting', () => {
         await page.getByRole('button', { name: 'Next: Review' }).click();
         await page.getByRole('button', { name: 'Submit report' }).click();
         await expect(page.getByTestId('sync-status')).toHaveText(/will send when online/i);
-        await page.goto('/uploads');
-        await expect(page.getByTestId('outbox-item')).toHaveAttribute('data-status', /pending|uploading/);
         await context.setOffline(false);
-        await expect(page.getByTestId('outbox-item')).toHaveAttribute('data-status', 'synced', { timeout: 20_000 });
+        await expect(page.getByTestId('sync-status')).toHaveText(/Synced/, { timeout: 20_000 });
+        await page.goto('/uploads');
+        await expect(page.getByTestId('outbox-item')).toHaveAttribute('data-status', 'synced');
     });
 });
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const nameSchema = z.string().trim().min(2, 'Name is too short').max(40, 'Name is too long')
-    .regex(/^[\p{L}\p{N} .'\-]+$/u, 'Letters, numbers, spaces and . \' - only');
+    .regex(/^[\p{L}\p{N} ._'\-]+$/u, 'Letters, numbers, spaces and . _ \' - only');
 
 export const loginSchema = z.object({
     passcode: z.string().min(1).max(100),

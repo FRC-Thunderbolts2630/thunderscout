@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { TeamsTable } from '@/app/ui/analytics/teams-table';
 
 export default function Page() {
-    return <ComingSoon title="Teams" phase="Phase 4 (analytics)" />;
+    return <TeamsTable />;
 }

@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { CoverageAdmin } from '@/app/ui/admin/coverage-admin';
 
 export default function Page() {
-    return <ComingSoon title="Coverage" phase="the admin phases" />;
+    return <CoverageAdmin />;
 }

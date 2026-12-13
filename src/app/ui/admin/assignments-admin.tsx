@@ -1,0 +1,198 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
+import { SparklesIcon, ArrowsRightLeftIcon, ClipboardDocumentIcon, TableCellsIcon } from '@heroicons/react/24/outline';
+import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
+import { Button } from '@/app/ui/primitives/button';
+import { Dialog } from '@/app/ui/primitives/dialog';
+import { Field, TextInput } from '@/app/ui/primitives/field';
+import { Switch } from '@/app/ui/primitives/switch';
+import { MenuSurface, type MenuItem } from '@/app/ui/primitives/menu';
+import { Pill, Tag } from '@/app/ui/primitives/pill';
+import { SkeletonRows } from '@/app/ui/primitives/skeleton';
+import { EmptyState } from '@/app/ui/primitives/empty-state';
+import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
+import { useToast } from '@/app/ui/primitives/toast';
+import { useConfirm } from '@/app/ui/primitives/confirm';
+import { EventChip } from '@/app/ui/shell/event-chip';
+import { NoEvent } from '@/app/ui/shell/no-event';
+import { api, ApiError } from '@/app/lib/client-api';
+import { STATIONS, matchLabel, stationShort, teamAtStation, type Assignment, type EventSummary, type Match, type Scouter, type Station } from '@/app/lib/types';
+import { fmtTime } from '@/app/lib/format';
+
+type Data = { event: EventSummary; assignments: Assignment[]; matches: Match[]; scouters: Scouter[]; scouted: Record<number, number>; lockedMatchIds: number[] };
+
+export function AssignmentsAdmin() {
+    const toast = useToast();
+    const confirm = useConfirm();
+    const [data, setData] = useState<Data | null>(null);
+    const [noEvent, setNoEvent] = useState(false);
+    const [gen, setGen] = useState(false);
+    const [filterScouter, setFilterScouter] = useState<number | 'all'>('all');
+    const [menu, setMenu] = useState<{ anchor: DOMRect; match: Match; station: Station } | null>(null);
+    const [swapFrom, setSwapFrom] = useState<Assignment | null>(null);
+
+    const load = useCallback(async () => {
+        try { setData(await api<Data>('/api/admin/assignments')); setNoEvent(false); }
+        catch (e) { if (e instanceof ApiError && e.reason === 'no_event') setNoEvent(true); else toast({ type: 'error', message: (e as Error).message }); }
+    }, [toast]);
+    useEffect(() => { load(); }, [load]);
+
+    const byKey = useMemo(() => new Map((data?.assignments ?? []).map(a => [`${a.matchId}:${a.station}`, a])), [data]);
+    const nameOf = useMemo(() => new Map((data?.scouters ?? []).map(s => [s.id, s.name])), [data]);
+    const present = useMemo(() => (data?.scouters ?? []).filter(s => s.active && s.present), [data]);
+    const locked = useMemo(() => new Set(data?.lockedMatchIds ?? []), [data]);
+    const perScouter = useMemo(() => { const m = new Map<number, number>(); for (const a of data?.assignments ?? []) m.set(a.scouterId, (m.get(a.scouterId) ?? 0) + 1); return m; }, [data]);
+
+    const setSlot = async (match: Match, station: Station, scouterId: number | null) => {
+        if (!data) return;
+        await api('/api/admin/assignments/set', { body: { eventId: data.event.id, matchId: match.id, station, scouterId } });
+        load();
+    };
+    const swap = async (a: Assignment, b: Assignment) => {
+        await api('/api/admin/assignments/swap', { body: { aId: a.id, bId: b.id } });
+        setSwapFrom(null);
+        toast({ type: 'success', message: `Swapped ${nameOf.get(a.scouterId)} and ${nameOf.get(b.scouterId)}.` });
+        load();
+    };
+    const copyTsv = async () => {
+        if (!data) return;
+        const lines = [['Match', ...STATIONS.map(s => stationShort(s))].join('\t')];
+        for (const m of data.matches) lines.push([matchLabel(m), ...STATIONS.map(s => { const a = byKey.get(`${m.id}:${s}`); return a ? `${nameOf.get(a.scouterId) ?? ''} (${teamAtStation(m, s) ?? ''})` : ''; })].join('\t'));
+        await navigator.clipboard.writeText(lines.join('\n'));
+        toast({ type: 'success', message: 'Assignments copied as a table.' });
+    };
+
+    const menuItems: MenuItem[] = menu ? [
+        ...(present.length ? present : data?.scouters.filter(s => s.active) ?? []).map(s => ({ label: `${s.name} · ${perScouter.get(s.id) ?? 0}`, onSelect: () => setSlot(menu.match, menu.station, s.id) })),
+        { type: 'separator' as const },
+        { label: 'Clear', danger: true, onSelect: () => setSlot(menu.match, menu.station, null) },
+    ] : [];
+
+    const visibleMatches = data?.matches ?? [];
+    return (
+        <div className="flex flex-col h-full">
+            <PageHeader title="Assignments" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={data?.event} />}
+                primary={<Button variant="primary" onClick={() => setGen(true)}><SparklesIcon className="w-4 h-4" /> Generate…</Button>}
+                menuItems={[{ label: 'Copy as table (TSV)', icon: ClipboardDocumentIcon, onSelect: copyTsv }]} />
+            <PageBody>
+                <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">
+                    {noEvent && <NoEvent />}
+                    {!noEvent && !data && <SkeletonRows rows={10} height={44} />}
+                    {data && (
+                        <>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Pill tone={present.length ? 'brand' : 'warn'} dot><span className="tabular-nums font-semibold text-fg">{present.length}</span> present</Pill>
+                                <Pill tone="muted" dot><span className="tabular-nums font-semibold text-fg">{data.assignments.length}</span> slots assigned</Pill>
+                                {swapFrom && <Tag tone="info"><ArrowsRightLeftIcon className="w-3 h-3 mr-1" />Pick the slot to swap with {nameOf.get(swapFrom.scouterId)} · <button className="underline" onClick={() => setSwapFrom(null)}>cancel</button></Tag>}
+                                <div className="ml-auto flex items-center gap-2">
+                                    <label className="text-xs text-fg-muted" htmlFor="filter-scouter">Show</label>
+                                    <select id="filter-scouter" value={filterScouter} onChange={e => setFilterScouter(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="h-9 rounded-lg bg-surface border border-line/12 px-2 text-sm text-fg">
+                                        <option value="all">Everyone</option>
+                                        {data.scouters.filter(s => s.active).map(s => <option key={s.id} value={s.id}>{s.name} ({perScouter.get(s.id) ?? 0})</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            {present.length === 0 && <div role="alert" className="rounded-xl border border-warn/30 bg-warn/[0.07] px-4 py-2.5 text-sm">No scouters are marked present. Mark them on the Scouters page before generating.</div>}
+                            {data.matches.length === 0 ? <EmptyState compact icon={TableCellsIcon} title="No schedule yet" description="Sync the event or paste a schedule first." /> : (
+                                <div className="relative -mx-4 sm:mx-0 sm:rounded-2xl border-y sm:border border-line/[0.08] bg-surface overflow-auto flex-1 min-h-0">
+                                    <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="Assignments grid">
+                                        <thead className="sticky top-0 z-20">
+                                            <tr className="h-12 bg-surface-2 text-[11px] uppercase tracking-wider font-semibold text-fg-muted">
+                                                <th className="sticky left-0 z-30 bg-surface-2 px-3 text-left border-b border-line/10">Match</th>
+                                                {STATIONS.map(s => <th key={s} className={clsx('px-2 text-left border-b border-line/10 min-w-[120px]', s.startsWith('red') ? 'text-danger' : 'text-info')}>{stationShort(s)}</th>)}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {visibleMatches.map(m => {
+                                                const isLocked = locked.has(m.id);
+                                                const when = m.predictedTime ?? m.scheduledTime;
+                                                return (
+                                                    <tr key={m.id} data-testid="assignment-row" data-match={m.key} className={clsx('border-b border-line/[0.06]', isLocked && 'opacity-70')}>
+                                                        <td className="sticky left-0 z-10 bg-surface px-3 h-11 border-b border-line/[0.06] whitespace-nowrap">
+                                                            <span className="font-semibold">{matchLabel(m)}</span>
+                                                            <span className="ml-2 text-[11px] text-fg-subtle tabular-nums">{when ? fmtTime(when, data.event.timezone) : ''}</span>
+                                                            {isLocked && <Tag tone="muted" className="ml-2">scouted</Tag>}
+                                                        </td>
+                                                        {STATIONS.map(s => {
+                                                            const a = byKey.get(`${m.id}:${s}`);
+                                                            const team = teamAtStation(m, s);
+                                                            const dim = filterScouter !== 'all' && a?.scouterId !== filterScouter;
+                                                            const isSwapSource = swapFrom?.id === a?.id;
+                                                            return (
+                                                                <td key={s} className="px-1 border-b border-line/[0.06]">
+                                                                    <button type="button" aria-label={`Assign ${matchLabel(m)} ${s} team ${team ?? ''}`}
+                                                                        onClick={e => {
+                                                                            if (swapFrom && a && a.id !== swapFrom.id) { swap(swapFrom, a); return; }
+                                                                            setMenu({ anchor: e.currentTarget.getBoundingClientRect(), match: m, station: s });
+                                                                        }}
+                                                                        onContextMenu={e => { e.preventDefault(); if (a) setSwapFrom(a); }}
+                                                                        className={clsx('focus-ring w-full h-9 rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer',
+                                                                            a ? 'bg-surface-3 hover:bg-[#283246]' : 'border border-dashed border-line/15 hover:border-brand/40 text-fg-subtle',
+                                                                            dim && 'opacity-30', isSwapSource && 'ring-2 ring-info')}>
+                                                                        <span className="text-[11px] tabular-nums text-fg-subtle w-9 shrink-0">{team ?? ''}</span>
+                                                                        <span className="truncate text-sm">{a ? nameOf.get(a.scouterId) ?? `#${a.scouterId}` : '—'}</span>
+                                                                    </button>
+                                                                </td>
+                                                            );
+                                                        })}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                            <p className="text-xs text-fg-subtle">Tap a cell to assign. Right-click (or long-press) a cell, then tap another to swap the two scouters. Matches already scouted are never regenerated.</p>
+                        </>
+                    )}
+                </div>
+            </PageBody>
+            <MenuSurface open={!!menu} onClose={() => setMenu(null)} anchor={menu?.anchor ?? null} items={menuItems} title={menu ? `${matchLabel(menu.match)} · ${stationShort(menu.station)} · ${teamAtStation(menu.match, menu.station) ?? ''}` : undefined} label="Assign scouter" width={260}>
+                {menu && byKey.get(`${menu.match.id}:${menu.station}`) && (
+                    <button type="button" role="menuitem" onClick={() => { setSwapFrom(byKey.get(`${menu.match.id}:${menu.station}`)!); setMenu(null); }} className="w-full flex items-center gap-3 rounded-lg px-3 h-12 sm:h-9 text-left text-[15px] sm:text-sm text-fg hover:bg-surface-3"><ArrowsRightLeftIcon className="w-4 h-4 text-fg-muted" /> Swap with…</button>
+                )}
+            </MenuSurface>
+            {gen && data && <GenerateDialog event={data.event} scouters={present} matchCount={data.matches.length} onClose={() => setGen(false)} onDone={() => { setGen(false); load(); }} confirmFn={confirm} />}
+        </div>
+    );
+}
+
+function GenerateDialog({ event, scouters, matchCount, onClose, onDone, confirmFn }: { event: EventSummary; scouters: Scouter[]; matchCount: number; onClose: () => void; onDone: () => void; confirmFn: ReturnType<typeof useConfirm> }) {
+    const toast = useToast();
+    const [blockSize, setBlockSize] = useState('5');
+    const [breakMinutes, setBreakMinutes] = useState('30');
+    const [skipBreaks, setSkipBreaks] = useState(false);
+    const [keepStations, setKeepStations] = useState(true);
+    const [includePlayoffs, setIncludePlayoffs] = useState(false);
+    const [fromOrdinal, setFromOrdinal] = useState('1');
+    const [busy, setBusy] = useState(false);
+    const est = scouters.length ? Math.round((matchCount * 6) / scouters.length) : 0;
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!(await confirmFn({ title: 'Generate assignments?', message: 'Existing assignments for matches that have not been scouted yet are replaced.', confirmLabel: 'Generate' }))) return;
+        setBusy(true);
+        try {
+            const r = await api<{ assigned: number; matches: number; stoppedAtBreak: boolean; lastOrdinal: number | null }>('/api/admin/assignments/generate', { body: { eventId: event.id, blockSize: Number(blockSize), breakMinutes: Number(breakMinutes), skipBreaks, keepStations, includePlayoffs, fromOrdinal: Number(fromOrdinal) } });
+            toast({ type: 'success', message: `${r.assigned} slots over ${r.matches} matches assigned${r.stoppedAtBreak ? ` · stopped at the break after match ${r.lastOrdinal}; run again after the break` : ''}.` });
+            onDone();
+        } catch (err) { toast({ type: 'error', message: err instanceof ApiError ? err.message : 'Generation failed' }); setBusy(false); }
+    };
+    return (
+        <Dialog title="Generate assignments" description={`${scouters.length} present scouters · ${matchCount} matches · about ${est} slots each.`} onClose={onClose} size="sm"
+            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="gen-form" loading={busy} disabled={scouters.length === 0}>Generate</Button></>}>
+            <form id="gen-form" onSubmit={submit} className="space-y-3 pb-2">
+                <div className="grid grid-cols-3 gap-2">
+                    <Field label="Block" htmlFor="blockSize" hint="matches per rotation"><TextInput id="blockSize" inputMode="numeric" value={blockSize} onChange={e => setBlockSize(e.target.value)} /></Field>
+                    <Field label="Break" htmlFor="breakMin" hint="minutes"><TextInput id="breakMin" inputMode="numeric" value={breakMinutes} onChange={e => setBreakMinutes(e.target.value)} /></Field>
+                    <Field label="From match" htmlFor="fromOrdinal" hint="ordinal"><TextInput id="fromOrdinal" inputMode="numeric" value={fromOrdinal} onChange={e => setFromOrdinal(e.target.value)} /></Field>
+                </div>
+                <Switch label="Keep the same station across blocks" checked={keepStations} onChange={setKeepStations} />
+                <Switch label="Continue past breaks" checked={skipBreaks} onChange={setSkipBreaks} hint="else stop at the first" />
+                <Switch label="Include playoff matches" checked={includePlayoffs} onChange={setIncludePlayoffs} />
+                <p className="text-xs text-fg-subtle">Round-robin by fewest matches scouted first. Matches that already have reports are left alone.</p>
+            </form>
+        </Dialog>
+    );
+}

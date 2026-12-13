@@ -2,8 +2,8 @@ import clsx from 'clsx';
 import Link from 'next/link';
 
 /** Standard card surface. */
-export function Card({ children, className, as: Tag = 'div' }: { children: React.ReactNode; className?: string; as?: 'div' | 'section' | 'article' }) {
-    return <Tag className={clsx('rounded-2xl border border-line/[0.08] bg-surface', className)}>{children}</Tag>;
+export function Card({ children, className, as: Tag = 'div', ...rest }: { children: React.ReactNode; className?: string; as?: 'div' | 'section' | 'article' } & React.HTMLAttributes<HTMLElement>) {
+    return <Tag className={clsx('rounded-2xl border border-line/[0.08] bg-surface', className)} {...rest}>{children}</Tag>;
 }
 
 export function CardLabel({ children, className }: { children: React.ReactNode; className?: string }) {

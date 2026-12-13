@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/app/ui/shell/coming-soon';
+import { SprAdmin } from '@/app/ui/admin/spr-admin';
 
 export default function Page() {
-    return <ComingSoon title="Spr" phase="the admin phases" />;
+    return <SprAdmin />;
 }
