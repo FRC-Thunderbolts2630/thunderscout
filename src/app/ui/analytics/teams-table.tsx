@@ -59,16 +59,16 @@ export function TeamsTable() {
     const columns: HeatColumn<Row>[] = useMemo(() => {
         if (!game) return [];
         const metricCols = game.metrics.filter(m => allMetrics || m.defaultColumn).map((m): HeatColumn<Row> => ({
-            key: m.key, label: m.shortLabel ?? m.label, lowerIsBetter: m.lowerIsBetter,
+            key: m.key, label: m.shortLabel ?? m.label, lowerIsBetter: m.lowerIsBetter, width: Math.max(84, 10 + 7 * Math.max(...(m.shortLabel ?? m.label).split(' ').map(w => w.length))),
             value: r => pickStat(r.agg?.metrics[m.key], mode),
             format: m.format === 'pct' ? v => fmtPct(v) : m.format === 'int' ? v => fmtInt(v) : v => fmtNum(v),
         }));
         return [
             { key: 'team', label: 'Team', heat: false, width: 120, align: 'left', value: r => <span className="flex items-center gap-2"><span className="font-display font-bold tabular-nums text-base">{r.team}</span><span className="hidden lg:inline text-xs text-fg-muted truncate max-w-[9rem]">{r.nickname ?? ''}</span></span>, sortValue: r => r.team },
             { key: 'rank', label: 'Rank', heat: false, width: 64, value: r => r.rank, format: fmtInt, lowerIsBetter: true },
-            { key: 'n', label: 'Matches', heat: false, width: 72, value: r => r.agg?.n ?? 0, format: fmtInt },
+            { key: 'n', label: 'Matches', heat: false, width: 88, value: r => r.agg?.n ?? 0, format: fmtInt },
             ...metricCols,
-            { key: 'consistency', label: 'Consistency', value: r => (r.agg ? r.agg.consistency : null), format: v => fmtPct(v) },
+            { key: 'consistency', label: 'Consistency', width: 112, value: r => (r.agg ? r.agg.consistency : null), format: v => fmtPct(v) },
             { key: 'epa', label: 'EPA', value: r => r.epa, format: fmtNum },
             { key: 'opr', label: 'OPR', value: r => r.opr, format: fmtNum },
         ];

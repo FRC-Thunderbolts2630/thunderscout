@@ -88,3 +88,15 @@ export async function setMatchResult(matchId: number, r: { redScore: number; blu
         score_breakdown: r.scoreBreakdown, actual_time: r.actualTime ?? null, updated_at: new Date().toISOString(),
     }).eq('id', matchId), 'set match result');
 }
+
+/** Shift every match time of an event by `deltaMs` (demo events: make the simulated clock line up with "now"). */
+export async function shiftMatchTimes(eventId: number, deltaMs: number): Promise<number> {
+    const rows = must(await getSupabase().from('matches').select('id, scheduled_time, predicted_time, actual_time').eq('event_id', eventId), 'matches for shift');
+    const shift = (t: string | null) => (t ? new Date(new Date(t).getTime() + deltaMs).toISOString() : null);
+    let n = 0;
+    for (const r of rows ?? []) {
+        must(await getSupabase().from('matches').update({ scheduled_time: shift(r.scheduled_time), predicted_time: shift(r.predicted_time), actual_time: shift(r.actual_time) }).eq('id', r.id), 'shift match time');
+        n++;
+    }
+    return n;
+}

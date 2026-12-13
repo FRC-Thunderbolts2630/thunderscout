@@ -11,7 +11,7 @@ export const external: ExternalKeyMap = {
     epaTeleopFuel: { source: 'statbotics', candidates: ['epa.breakdown.teleop_fuel', 'epa.breakdown.teleop_fuel_count', 'epa.breakdown.teleop_points'] },
     epaEndgameTower: { source: 'statbotics', candidates: ['epa.breakdown.endgame_tower', 'epa.breakdown.endgame_points', 'epa.breakdown.tower_points'] },
     tbaOpr: { source: 'oprs', candidates: ['opr'] },
-    tbaHubAutoFuel: { source: 'coprs', candidates: ['Auto Fuel Count', 'Hub Auto Fuel Count', 'autoFuelCount', 'Auto Fuel'] },
-    tbaHubTeleopFuel: { source: 'coprs', candidates: ['Teleop Fuel Count', 'Hub Teleop Fuel Count', 'teleopFuelCount', 'Teleop Fuel'] },
+    tbaHubAutoFuel: { source: 'coprs', candidates: ['Hub Auto Fuel Count', 'Auto Fuel Count', 'autoFuelCount'] }, // confirmed against TBA 2026isios cOPRs
+    tbaHubTeleopFuel: { source: 'coprs', candidates: ['Hub Teleop Fuel Count', 'Teleop Fuel Count', 'teleopFuelCount'] }, // confirmed against TBA 2026isios cOPRs
     rank: { source: 'rankings', candidates: ['rank'] },
 };

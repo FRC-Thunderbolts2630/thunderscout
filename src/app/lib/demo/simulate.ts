@@ -4,7 +4,7 @@ import { readExternal } from '@/game/external-lookup';
 import type { EventSummary, Match, Station } from '@/app/lib/types';
 import { STATIONS, allianceOf, teamAtStation } from '@/app/lib/types';
 import { listEventTeams, updateEvent } from '@/app/lib/db/events';
-import { listMatches, setMatchResult } from '@/app/lib/db/matches';
+import { listMatches, setMatchResult, shiftMatchTimes } from '@/app/lib/db/matches';
 import { listExternal } from '@/app/lib/db/external';
 import { createScouter, findScouterByName } from '@/app/lib/db/scouters';
 import { insertMatchReports, upsertPitReports, deleteMatchReports, deletePitReports } from '@/app/lib/db/reports';
@@ -108,7 +108,12 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
     // Simulated clock: reveal about 60% of qualification matches so "upcoming" flows have something to show.
     const quals = playable.filter(m => m.compLevel === 'qm');
     const reveal = Math.max(1, Math.floor((opts.revealShare ?? 0.6) * quals.length));
-    await updateEvent(event.id, { demoNowOrdinal: quals[reveal - 1]?.ordinal ?? playable.length });
+    const nowMatch = quals[reveal - 1];
+    await updateEvent(event.id, { demoNowOrdinal: nowMatch?.ordinal ?? playable.length });
+    // Line the schedule up with the wall clock: the first "unplayed" match is about 12 minutes from now,
+    // so the home screen, drive-team page and countdowns behave like a live event.
+    const next = playable.find(m => m.ordinal === (nowMatch?.ordinal ?? 0) + 1) ?? nowMatch;
+    if (next?.scheduledTime) await shiftMatchTimes(event.id, Date.now() + 12 * 60_000 - new Date(next.scheduledTime).getTime());
 
     return { reports: nReports, pits: nPits, matches: playable.length };
 }
