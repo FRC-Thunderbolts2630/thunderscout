@@ -20,12 +20,15 @@ import { fmtNum, fmtPct, fmtInt, fmtRelative } from '@/app/lib/format';
 import { matchLabel, type EventSummary, type Match, type MatchReport, type PitReport } from '@/app/lib/types';
 import { useSession } from '@/app/lib/auth/use-session';
 import { TeamChip } from '@/app/ui/scout/team-chip';
+import { pickStat, statModeShort } from '@/app/lib/analytics/aggregate';
+import { StatModeControl, useStatMode } from './stat-mode';
 
 type Data = { event: EventSummary; team: { number: number; nickname: string | null }; aggregate: TeamAggregate | null; reports: MatchReport[]; pit: PitReport | null; external: ExternalStats; matches: Match[] };
 type Tab = 'matches' | 'pit' | 'notes' | 'photos';
 
 export function TeamDetail({ team }: { team: number }) {
     const { session } = useSession();
+    const [mode, setMode] = useStatMode();
     const [data, setData] = useState<Data | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [tab, setTab] = useState<Tab>('matches');
@@ -76,12 +79,13 @@ export function TeamDetail({ team }: { team: number }) {
                     {data && game && (
                         <>
                             {!agg && <div className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-2.5 text-sm">No match reports for {team} yet{epa !== undefined ? ` · EPA ${fmtNum(epa)}` : ''}.</div>}
+                            {agg && <div className="flex justify-end -mb-1"><StatModeControl value={mode} onChange={setMode} /></div>}
                             {agg && (
                                 <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-2.5 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
                                     {tiles.map(t => (
                                         <StatTile key={t.key} label={t.label} accent={t.accent} className="shrink-0 w-[44%] min-w-[150px] sm:w-auto snap-start"
-                                            value={t.fmt('value' in t ? (t as { value: number }).value : t.s?.n ? t.s.mean : null)}
-                                            spark={t.s?.series.map(x => x.value)} sub={t.s && t.s.n ? `${t.s.n} matches · best ${t.fmt(t.s.max)}` : undefined} />
+                                            value={t.fmt('value' in t ? (t as { value: number }).value : pickStat(t.s, mode))}
+                                            spark={t.s?.series.map(x => x.value)} sub={t.s && t.s.n ? `${statModeShort(mode)} · ${t.s.n} match${t.s.n === 1 ? '' : 'es'}` : undefined} />
                                     ))}
                                 </div>
                             )}

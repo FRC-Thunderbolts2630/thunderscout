@@ -7,14 +7,14 @@ import { gameForYear } from '@/game';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card } from '@/app/ui/primitives/card';
 import { SearchInput } from '@/app/ui/primitives/search-input';
-import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
 import { EmptyState } from '@/app/ui/primitives/empty-state';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { EventChip } from '@/app/ui/shell/event-chip';
 import { NoEvent } from '@/app/ui/shell/no-event';
 import { TeamChip } from '@/app/ui/scout/team-chip';
 import { useEventAnalytics } from '@/app/lib/hooks/use-event-analytics';
-import { pickStat, type StatMode } from '@/app/lib/analytics/aggregate';
+import { pickStat } from '@/app/lib/analytics/aggregate';
+import { StatModeControl, useStatMode } from '@/app/ui/analytics/stat-mode';
 import { useSession } from '@/app/lib/auth/use-session';
 import { fmtNum, fmtPct } from '@/app/lib/format';
 
@@ -29,7 +29,7 @@ function Compare() {
     const params = useSearchParams();
     const { session } = useSession();
     const { data, loading, noEvent } = useEventAnalytics();
-    const [mode, setMode] = useState<StatMode>('mean');
+    const [mode, setMode] = useStatMode();
     const [query, setQuery] = useState('');
     const teams = useMemo(() => (params.get('teams') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 4), [params]);
     const setTeams = (ts: number[]) => router.replace(`/compare?teams=${ts.join(',')}`);
@@ -51,7 +51,7 @@ function Compare() {
                                 {teams.length < 4 && <div className="relative"><SearchInput value={query} onChange={setQuery} label="Add team" placeholder="Add team…" inputMode="numeric" className="w-40" />
                                     {query && candidates.length > 0 && <div className="absolute z-30 mt-1 w-40 rounded-xl bg-surface-2 border border-line/10 shadow-pop p-1">{candidates.map(c => <button key={c.number} type="button" onClick={() => { setTeams([...teams, c.number]); setQuery(''); }} className="w-full text-left px-2 h-9 rounded-lg hover:bg-surface-3 text-sm font-display font-bold tabular-nums">{c.number}</button>)}</div>}
                                 </div>}
-                                <SegmentedControl className="ml-auto" label="Statistic" value={mode} onChange={setMode} options={[{ value: 'mean', label: 'Average' }, { value: 'ema', label: 'Recent' }, { value: 'capability', label: 'Ceiling' }]} />
+                                <StatModeControl className="ml-auto" value={mode} onChange={setMode} />
                             </div>
                             {teams.length < 2 ? <EmptyState compact icon={ScaleIcon} title="Add at least two teams" description="Pick up to four teams to compare metric by metric." /> : (
                                 <Card className="divide-y divide-line/[0.06]">

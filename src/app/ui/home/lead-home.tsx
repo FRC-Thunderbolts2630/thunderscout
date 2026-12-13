@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import clsx from 'clsx';
-import { ArrowPathIcon, ScaleIcon, UserGroupIcon, TableCellsIcon, ChartBarIcon, QrCodeIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ScaleIcon, UserGroupIcon, TableCellsIcon, ChartBarIcon, QrCodeIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel, TileLink } from '@/app/ui/primitives/card';
 import { Button } from '@/app/ui/primitives/button';
@@ -123,21 +123,5 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub: 
             <div className={clsx('mt-1 font-display text-2xl sm:text-3xl font-extrabold tabular-nums', tone)}>{value}</div>
             <div className="text-[11px] sm:text-xs text-fg-subtle leading-tight">{sub}</div>
         </Card>
-    );
-}
-
-/** One-line scouting status for the admin home, linking to the full board. */
-export function ScoutingStatusStrip() {
-    const { data } = useBoard();
-    if (!data) return null;
-    const pct = coveragePct(data.totals);
-    return (
-        <Link href="/admin/board" data-testid="scouting-strip" className="focus-ring flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-line/[0.08] bg-surface px-4 min-h-11 py-2 text-sm hover:border-brand/40 hover:bg-surface-2 transition-colors">
-            <span className="inline-flex items-center gap-1.5 font-semibold"><SignalIcon className="w-4 h-4 text-brand" aria-hidden="true" /> Scouting</span>
-            <span className="text-fg-muted">Coverage <span className={clsx('font-semibold tabular-nums', pct !== null && pct < 90 ? 'text-warn' : 'text-fg')}>{pct === null ? '–' : `${pct}%`}</span></span>
-            <span className="text-fg-muted">Missing <span className={clsx('font-semibold tabular-nums', data.totals.missing ? 'text-danger' : 'text-fg')}>{data.totals.missing}</span></span>
-            <span className="text-fg-muted">Scouters here <span className="font-semibold tabular-nums text-fg">{data.totals.present}</span></span>
-            <span className="ml-auto text-xs text-brand font-semibold">Open board</span>
-        </Link>
     );
 }

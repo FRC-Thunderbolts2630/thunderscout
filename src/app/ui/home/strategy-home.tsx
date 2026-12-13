@@ -12,12 +12,11 @@ import { NoEvent } from '@/app/ui/shell/no-event';
 import { MatchPreview } from '@/app/ui/analytics/match-preview';
 import { MatchListRow } from '@/app/ui/scout/match-list-row';
 import { ShiftCard } from '@/app/ui/scout/shift-card';
-import { ScoutingStatusStrip } from '@/app/ui/home/lead-home';
+import { StatModeControl, useStatMode } from '@/app/ui/analytics/stat-mode';
 import { useBundle } from '@/app/lib/offline/use-bundle';
 import { useSession } from '@/app/lib/auth/use-session';
 import { useEventAnalytics } from '@/app/lib/hooks/use-event-analytics';
-import { can } from '@/app/lib/auth/permissions';
-import { pickStat } from '@/app/lib/analytics/aggregate';
+import { pickStat, statModeLabel } from '@/app/lib/analytics/aggregate';
 import { gameForYear } from '@/game';
 import { shiftPlan } from '@/app/lib/shift-plan';
 import { matchesOfTeam, nextMatchOfTeam } from '@/app/lib/schedule';
@@ -29,6 +28,7 @@ export function StrategyHome() {
     const { bundle, loading, noEvent, refresh } = useBundle();
     const { session } = useSession();
     const { data } = useEventAnalytics();
+    const [mode, setMode] = useStatMode();
     const ourTeam = bundle?.ourTeam ?? session?.ourTeam ?? 2630;
     const next = useMemo(() => (bundle ? nextMatchOfTeam(bundle.matches, ourTeam) : undefined), [bundle, ourTeam]);
     const ours = useMemo(() => (bundle ? matchesOfTeam(bundle.matches, ourTeam) : []), [bundle, ourTeam]);
@@ -40,9 +40,10 @@ export function StrategyHome() {
         const metric = gameForYear(data.event.year).predictionMetric;
         const names = new Map(data.teams.map(t => [t.number, t.nickname]));
         return data.aggregates.filter(a => a.n > 0)
-            .map(a => ({ team: a.team, nickname: names.get(a.team) ?? null, n: a.n, value: pickStat(a.metrics[metric], 'mean') ?? 0 }))
+            .map(a => ({ team: a.team, nickname: names.get(a.team) ?? null, n: a.n, value: pickStat(a.metrics[metric], mode) }))
+            .filter((t): t is typeof t & { value: number } => t.value !== null)
             .sort((a, b) => b.value - a.value).slice(0, 8);
-    }, [data]);
+    }, [data, mode]);
 
     return (
         <div className="flex flex-col h-full">
@@ -51,14 +52,13 @@ export function StrategyHome() {
             <PageBody>
                 <div className="max-w-6xl w-full mx-auto space-y-4">
                     {noEvent && <NoEvent />}
-                    {can(session?.role, 'manageScouting') && !noEvent && <ScoutingStatusStrip />}
                     {bundle && plan && plan.status.kind !== 'none' && plan.status.kind !== 'done' && <ShiftCard plan={plan} timezone={bundle.event.timezone} />}
                     {bundle && !next && !loading && <EmptyState icon={TruckIcon} title={`No upcoming match for ${ourTeam}`} description="All our matches are played, or the schedule is not loaded yet." />}
                     {next && <MatchPreview key={next.key} matchKey={next.key} embedded />}
                     <div className="grid lg:grid-cols-2 gap-4">
                         {top.length > 0 && (
                             <section className="space-y-2">
-                                <CardLabel>Strongest teams by scouting</CardLabel>
+                                <div className="flex items-center justify-between gap-2"><CardLabel>Strongest teams by scouting</CardLabel><StatModeControl value={mode} onChange={setMode} /></div>
                                 <Card className="overflow-hidden divide-y divide-line/[0.06]">
                                     {top.map((t, i) => (
                                         <Link key={t.team} href={`/teams/${t.team}`} className="focus-ring flex items-center gap-3 px-4 h-11 hover:bg-surface-2 transition-colors">
@@ -70,7 +70,7 @@ export function StrategyHome() {
                                         </Link>
                                     ))}
                                 </Card>
-                                <p className="text-xs text-fg-subtle">Average points per match from our reports. <Link href="/teams" className="underline">All teams</Link></p>
+                                <p className="text-xs text-fg-subtle">Points per match from our reports · {statModeLabel(mode)}. <Link href="/teams" className="underline">All teams</Link></p>
                             </section>
                         )}
                         {bundle && ours.length > 0 && (

@@ -10,7 +10,6 @@ import type { SummaryCard, TeamAggregate } from '@/game/types';
 import { readExternal } from '@/game/external-lookup';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
-import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
 import { SearchInput } from '@/app/ui/primitives/search-input';
 import { MenuButton } from '@/app/ui/primitives/menu';
 import { Switch } from '@/app/ui/primitives/switch';
@@ -23,7 +22,8 @@ import { StatTile } from './stat-tile';
 import { useEventAnalytics } from '@/app/lib/hooks/use-event-analytics';
 import { useSession } from '@/app/lib/auth/use-session';
 import { usePersistentState } from '@/app/ui/primitives/use-media';
-import { pickStat, type StatMode } from '@/app/lib/analytics/aggregate';
+import { pickStat } from '@/app/lib/analytics/aggregate';
+import { StatModeControl, useStatMode } from './stat-mode';
 import { fmtNum, fmtPct, fmtInt } from '@/app/lib/format';
 
 const ICONS = { trophy: TrophyIcon, bolt: BoltIcon, rocket: RocketLaunchIcon, shield: ShieldCheckIcon, 'arrow-up': ArrowUpIcon };
@@ -34,7 +34,7 @@ export function TeamsTable() {
     const router = useRouter();
     const { session } = useSession();
     const { data, loading, noEvent, error, refresh } = useEventAnalytics();
-    const [mode, setMode] = usePersistentState<StatMode>('thunderscout_stat_mode', 'mean');
+    const [mode, setMode] = useStatMode();
     const [heatmap, setHeatmap] = usePersistentState('thunderscout_heatmap', true);
     const [compact, setCompact] = usePersistentState('thunderscout_compact', false);
     const [allMetrics, setAllMetrics] = usePersistentState('thunderscout_all_metrics', false);
@@ -110,14 +110,13 @@ export function TeamsTable() {
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <SearchInput ref={searchRef} value={query} onChange={setQuery} label="Find team" placeholder="Find team…" inputMode="numeric" shortcut="/" className="flex-1 min-w-[160px] sm:max-w-xs" />
-                                <SegmentedControl label="Statistic" value={mode} onChange={setMode} options={[{ value: 'mean', label: 'Average' }, { value: 'ema', label: 'Recent' }, { value: 'capability', label: 'Ceiling' }]} />
+                                <StatModeControl value={mode} onChange={setMode} />
                                 <div className="ml-auto">
                                     <MenuButton align="end" width={280} label="View options" title="View" renderTrigger={p => <Button variant="outline" className="px-3" {...p}><ViewColumnsIcon className="w-4 h-4" /><span className="hidden sm:inline">View</span></Button>}>
                                         <div className="px-1.5 pb-1">
                                             <Switch icon={FireIcon} label="Heatmap colours" checked={heatmap} onChange={setHeatmap} />
                                             <Switch icon={compact ? Bars4Icon : Bars3BottomLeftIcon} label="Compact rows" checked={compact} onChange={setCompact} />
                                             <Switch icon={ViewColumnsIcon} label="All metrics" checked={allMetrics} onChange={setAllMetrics} hint={`${game.metrics.length} columns`} />
-                                            <p className="px-1.5 pt-2 text-[11px] text-fg-subtle">Average = mean of all matches · Recent = weighted to the last matches · Ceiling = 90th percentile of the best 12.</p>
                                         </div>
                                     </MenuButton>
                                 </div>

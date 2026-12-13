@@ -5,7 +5,6 @@ import { ArrowDownTrayIcon, ClipboardDocumentIcon, ArrowTopRightOnSquareIcon, Ex
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
-import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
 import { Switch } from '@/app/ui/primitives/switch';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { useToast } from '@/app/ui/primitives/toast';
@@ -13,14 +12,14 @@ import { EventChip } from '@/app/ui/shell/event-chip';
 import { NoEvent } from '@/app/ui/shell/no-event';
 import { api, ApiError } from '@/app/lib/client-api';
 import type { EventSummary } from '@/app/lib/types';
-import type { StatMode } from '@/app/lib/analytics/aggregate';
+import { StatModeControl, useStatMode } from '@/app/ui/analytics/stat-mode';
 
 type Preview = { event: EventSummary; headers: string[]; rows: (number | string)[][]; teamCount: number; unmapped: string[] };
 const PICKLIST_URL = process.env.NEXT_PUBLIC_PICKLIST_URL ?? 'https://quick-pick-psi.vercel.app';
 
 export function ExportAdmin() {
     const toast = useToast();
-    const [mode, setMode] = useState<StatMode>('mean');
+    const [mode, setMode] = useStatMode();
     const [extended, setExtended] = useState(false);
     const [preview, setPreview] = useState<Preview | null>(null);
     const [noEvent, setNoEvent] = useState(false);
@@ -48,7 +47,7 @@ export function ExportAdmin() {
                         <>
                             <Card className="p-4 space-y-3">
                                 <div className="flex flex-wrap items-center gap-3">
-                                    <div><CardLabel>Statistic per team</CardLabel><SegmentedControl className="mt-1.5" label="Statistic" value={mode} onChange={setMode} options={[{ value: 'mean', label: 'Average' }, { value: 'ema', label: 'Recent' }, { value: 'capability', label: 'Ceiling' }]} /></div>
+                                    <div><CardLabel>Statistic per team</CardLabel><StatModeControl className="mt-1.5" value={mode} onChange={setMode} /></div>
                                     <div className="sm:ml-auto w-full sm:w-72"><Switch label="Extra columns" hint="teleop fuel, points, matches" checked={extended} onChange={setExtended} /></div>
                                 </div>
                                 <div className="flex flex-wrap gap-2">

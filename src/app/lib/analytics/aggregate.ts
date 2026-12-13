@@ -1,6 +1,6 @@
 import type { GameConfig, Metric, MetricStats, TeamAggregate } from '@/game/types';
 import type { MatchReport } from '@/app/lib/types';
-import { ema, mean, percentile, sd } from './stats';
+import { mean, sd } from './stats';
 
 export type ReportLike = Pick<MatchReport, 'teamNumber' | 'matchKey' | 'derived' | 'status' | 'scouterId'> & { ordinal: number };
 
@@ -17,18 +17,22 @@ export function dedupeReports(reports: MatchReport[], ordinalOf: (matchKey: stri
     return [...best.values()].map(r => ({ teamNumber: r.teamNumber, matchKey: r.matchKey, derived: r.derived, status: r.status, scouterId: r.scouterId, ordinal: ordinalOf(r.matchKey) ?? Number.MAX_SAFE_INTEGER }));
 }
 
-function statsFor(values: { matchKey: string; ordinal: number; value: number }[]): MetricStats {
-    const xs = values.map(v => v.value);
+/** `values` must be in match order. Lower-is-better metrics count their lowest values as the best ones. */
+export function statsFor(values: { matchKey: string; ordinal: number; value: number }[], lowerIsBetter = false): MetricStats {
+    const xs = [...values].sort((a, b) => a.ordinal - b.ordinal).map(v => v.value);
     const sorted = [...xs].sort((a, b) => a - b);
-    const top = sorted.slice(-12);
+    const bestFirst = lowerIsBetter ? sorted : [...sorted].reverse();
+    const dropped = Math.floor(xs.length * 0.2);
+    const min = sorted[0] ?? 0, max = sorted[sorted.length - 1] ?? 0;
     return {
         n: xs.length,
         mean: mean(xs),
-        ema: ema(xs),
         sd: sd(xs),
-        min: sorted[0] ?? 0,
-        max: sorted[sorted.length - 1] ?? 0,
-        capability: percentile(top, 0.9),
+        min,
+        max,
+        top80: mean(bestFirst.slice(0, xs.length - dropped)),
+        recent3: mean(xs.slice(-3)),
+        best: lowerIsBetter ? min : max,
         series: values,
     };
 }
@@ -45,7 +49,7 @@ export function aggregateEvent(reports: ReportLike[], game: GameConfig<any, any>
             const vals = ordered
                 .filter(r => !m.onlyWhen || (r.derived[m.onlyWhen] ?? 0) > 0)
                 .map(r => ({ matchKey: r.matchKey, ordinal: r.ordinal, value: Number(r.derived[m.key] ?? 0) }));
-            metrics[m.key] = statsFor(vals);
+            metrics[m.key] = statsFor(vals, m.lowerIsBetter);
         }
         // Keys the predictor and RP meters need even when they are not display metrics.
         for (const key of [game.predictionMetric, ...game.rpTargets.map(t => t.metric)]) {
@@ -63,8 +67,26 @@ export function aggregateEvent(reports: ReportLike[], game: GameConfig<any, any>
     return out;
 }
 
-export type StatMode = 'mean' | 'ema' | 'capability';
-export const pickStat = (s: MetricStats | undefined, mode: StatMode): number | null => (s && s.n > 0 ? s[mode] : null);
+/** How a team's matches are summarised in tables, rankings, comparisons and the export. */
+export type StatMode = 'mean' | 'top80' | 'recent3' | 'max';
+
+export const STAT_MODES: readonly { value: StatMode; label: string; short: string; hint: string }[] = [
+    { value: 'mean', label: 'Average', short: 'Avg', hint: 'Average of all matches.' },
+    { value: 'top80', label: 'Top 80%', short: 'Top 80%', hint: 'Average without the worst 20% of matches (1 of 5, 2 of 10; none below 5 matches).' },
+    { value: 'recent3', label: 'Recent 3', short: 'Last 3', hint: 'Average of the last 3 matches (all of them if fewer).' },
+    { value: 'max', label: 'Max', short: 'Max', hint: 'Best recorded value: the highest, or the lowest for lower-is-better stats like fouls.' },
+];
+
+/** Unknown or retired values ('ema', 'capability') fall back to Average. */
+export const parseStatMode = (v: unknown): StatMode => (STAT_MODES.some(m => m.value === v) ? (v as StatMode) : 'mean');
+
+export const statModeLabel = (mode: StatMode) => STAT_MODES.find(m => m.value === mode)!.label;
+export const statModeShort = (mode: StatMode) => STAT_MODES.find(m => m.value === mode)!.short;
+
+export function pickStat(s: MetricStats | undefined, mode: StatMode): number | null {
+    if (!s || s.n === 0) return null;
+    return mode === 'max' ? s.best : s[mode];
+}
 
 /** Event-wide min/max per metric for heatmap normalisation. */
 export function metricRanges(aggs: Iterable<TeamAggregate>, mode: StatMode): Record<string, { min: number; max: number }> {

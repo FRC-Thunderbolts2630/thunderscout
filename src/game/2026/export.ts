@@ -11,7 +11,7 @@ import { external } from './external';
 const stat = (ctx: ExportContext, key: string): number | '' => {
     const m = ctx.agg?.metrics[key];
     if (!m || m.n === 0) return '';
-    return round(ctx.mode === 'ema' ? m.ema : ctx.mode === 'capability' ? m.capability : m.mean);
+    return round(ctx.mode === 'max' ? m.best : m[ctx.mode]);
 };
 const rate = stat; // rates are stored as means of 0/1
 const round = (v: number) => Math.round(v * 100) / 100;

@@ -13,7 +13,7 @@ const THUNDERPICK_HEADERS = [
 /** ThunderPick's storage key for a header (src/app/lib/types.ts fieldKey). */
 const fieldKey = (name: string) => name.toLowerCase().replace(/\s+/g, '');
 
-const stats = (mean: number, n = 3) => ({ n, mean, ema: mean, sd: 0, min: mean, max: mean, capability: mean, series: [] });
+const stats = (mean: number, n = 3) => ({ n, mean, sd: 0, min: mean, max: mean, top80: mean, recent3: mean, best: mean, series: [] });
 
 const agg: TeamAggregate = {
     team: 2630, n: 3, consistency: 0.9, lastMatchOrdinal: 12,

@@ -69,12 +69,15 @@ export type Metric = {
 export type MetricStats = {
     n: number;
     mean: number;
-    ema: number;
     sd: number;
     min: number;
     max: number;
-    /** p90 of the top-12 values: the "ceiling" view. */
-    capability: number;
+    /** Mean after dropping the worst floor(20% of n) matches (highest ones for lower-is-better metrics). */
+    top80: number;
+    /** Mean of the last 3 matches by match order (all when fewer). */
+    recent3: number;
+    /** Best recorded value: max, or min for lower-is-better metrics. */
+    best: number;
     series: { matchKey: string; ordinal: number; value: number }[];
 };
 
@@ -100,8 +103,8 @@ export type ExportContext = {
     agg: TeamAggregate | undefined;
     pit: Answers | undefined;
     ext: ExternalStats;
-    /** Which per-team statistic to export: mean (default), ema or capability. */
-    mode: 'mean' | 'ema' | 'capability';
+    /** Which per-team statistic to export (see StatMode in lib/analytics/aggregate). */
+    mode: 'mean' | 'top80' | 'recent3' | 'max';
 };
 
 export type ExportColumn = {

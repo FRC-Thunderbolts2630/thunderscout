@@ -40,8 +40,8 @@ test.describe('roles', () => {
         await page.request.post('/api/auth/logout');
         await loginAs(page, qaName('admin'), { role: 'admin' });
         await expect(page.getByRole('heading', { name: /^(Next: |Team 2630)/ })).toBeVisible();
-        await page.getByTestId('scouting-strip').click();
-        await expect(page).toHaveURL(/\/admin\/board/);
+        await expect(page.getByTestId('scouting-strip')).toHaveCount(0);   // same home as strategy
+        await page.goto('/admin/board');
         await expect(page.getByRole('heading', { name: 'Scouting board' })).toBeVisible();
         await page.goto('/admin/event');
         await expect(page.getByTestId('role-blocked')).toHaveCount(0);

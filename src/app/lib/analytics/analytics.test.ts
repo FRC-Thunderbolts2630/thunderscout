@@ -26,7 +26,7 @@ describe('stats', () => {
 });
 
 describe('aggregate', () => {
-    it('computes mean/ema/sd/capability per metric and dedupes slots', () => {
+    it('computes mean/sd/top80/recent3 per metric and dedupes slots', () => {
         const reports = [report(2630, 'q1', 1, 50), report(2630, 'q2', 2, 60), report(2630, 'q3', 3, 70), report(2630, 'q3', 3, 999, 2, { status: 'flagged' })];
         const deduped = dedupeReports(reports, k => Number(k.slice(1)), false);
         expect(deduped).toHaveLength(3);
@@ -35,7 +35,7 @@ describe('aggregate', () => {
         expect(a.n).toBe(3);
         expect(a.metrics.contributedPoints.mean).toBe(60);
         expect(a.metrics.contributedPoints.max).toBe(70);
-        expect(a.metrics.contributedPoints.ema).toBeGreaterThan(60);
+        expect(a.metrics.contributedPoints.recent3).toBe(60);
         expect(a.consistency).toBeGreaterThan(0.8);
         expect(a.metrics.defenseRating.n).toBe(0); // onlyWhen didDefense
     });
