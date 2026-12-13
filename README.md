@@ -8,10 +8,12 @@ match strategy and admin tooling, in the same design system as [ThunderPick](htt
 ```bash
 pnpm install
 npx supabase start            # local Postgres + API (Docker); applies supabase/migrations
-cp .env.example .env.local    # fill SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from `npx supabase status`, set passcodes + AUTH_SECRET
+cp .env.example .env.local    # fill SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from `npx supabase status`, set ADMIN_PASSCODE + AUTH_SECRET
 pnpm dev
 ```
-Sign in with the team passcode, pick a name. Unlock admin with the admin passcode (Settings or any admin page).
+First run: on the login screen choose **Set up admin**, enter `ADMIN_PASSCODE`, pick a username and a PIN (6+ digits).
+Then add everyone in **Manage → Users** with a role (scouter, super scouter, lead scouter, drive team / strategy, admin);
+each person chooses their own PIN the first time they sign in. Leads and admins can reset a PIN.
 Add an event in **Admin → Event**: from The Blue Alliance (needs `TBA_API_KEY`), manual (paste a schedule), or a
 **demo** built from any past TBA event with simulated scouting data. Manual events can also be simulated.
 

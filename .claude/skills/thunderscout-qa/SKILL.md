@@ -14,7 +14,7 @@ equally: **bugs** (something behaves wrongly or a test fails) and **changes that
 The checks live in the repo; this skill decides which to run and how to read them:
 - unit: `src/**/*.test.ts` (vitest) — game contract, 2026 derived metrics and export columns,
   analytics/SPR, assignment generator, schedule parser, QR payload, sync engine.
-- e2e: `e2e/{auth,scout,admin}.spec.ts` (Playwright, Chrome, port 3123, local Supabase, `__qa__`
+- e2e: `e2e/{auth,roles,scout,admin,game}.spec.ts` (Playwright, Chrome, port 3123, local Supabase, `__qa__`
   data cleaned by global setup/teardown); `phone` project = the `@phone` offline test.
 - screenshots: `e2e/tools/screenshots.spec.ts` (`SHOTS=1`, `SHOT_ONLY=a,b`, `SHOT_DIR=<dir>`).
 - rule references: `references/review-rules.md`, `references/design-rules.md`; routing table in

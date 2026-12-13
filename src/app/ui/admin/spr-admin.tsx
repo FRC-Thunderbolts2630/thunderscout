@@ -24,7 +24,7 @@ export function SprAdmin() {
     useEffect(() => { api<Data>('/api/admin/spr').then(setData).catch(e => { if (e instanceof ApiError && e.reason === 'no_event') setNoEvent(true); }); }, []);
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Scouter accuracy (SPR)" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={data?.event} />} />
+            <PageHeader title="Scouter accuracy (SPR)" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={data?.event} />} />
             <PageBody>
                 <div className="max-w-4xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">
                     {noEvent && <NoEvent />}

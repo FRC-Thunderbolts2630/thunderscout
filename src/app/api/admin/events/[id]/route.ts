@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, parseBody, serverError } from '@/app/lib/api-helpers';
 import { deleteEvent, getEvent, updateEvent } from '@/app/lib/db/events';
 import { getActiveEventId, setSetting } from '@/app/lib/db/settings';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(_r: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageEvent');
         const id = Number((await params).id);
         const event = await getEvent(id);
         if (!event) return jsonError('Event not found.', 404);
@@ -23,7 +23,7 @@ export async function GET(_r: Request, { params }: { params: Promise<{ id: strin
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageEvent');
         const id = Number((await params).id);
         const { data, error } = await parseBody(request, updateEventSchema);
         if (error) return error;
@@ -41,7 +41,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_r: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageEvent');
         const id = Number((await params).id);
         const active = await getActiveEventId();
         await deleteEvent(id);

@@ -6,10 +6,10 @@ import { STATIONS, allianceOf, teamAtStation } from '@/app/lib/types';
 import { listEventTeams, updateEvent } from '@/app/lib/db/events';
 import { listMatches, setMatchResult, shiftMatchTimes } from '@/app/lib/db/matches';
 import { listExternal } from '@/app/lib/db/external';
-import { createScouter, findScouterByName, listScouters } from '@/app/lib/db/scouters';
+import { createScouter, findScouterByName } from '@/app/lib/db/scouters';
 import { insertMatchReports, upsertPitReports, deleteMatchReports, deletePitReports } from '@/app/lib/db/reports';
 import { deleteAssignments, upsertAssignments, type AssignmentUpsert } from '@/app/lib/db/assignments';
-import { generateAssignments } from '@/app/lib/assignments/generate';
+import { autoAssign } from '@/app/lib/assignments/auto-assign';
 import { mulberry32, hashSeed } from './rng';
 
 const DEMO_SCOUTERS = ['demo-Noa', 'demo-Yuval', 'demo-Tamar', 'demo-Itai', 'demo-Maya', 'demo-Omer', 'demo-Shira', 'demo-Daniel'];
@@ -50,15 +50,11 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
     const scouters: { id: number; name: string }[] = [];
     for (const name of DEMO_SCOUTERS) {
         const existing = await findScouterByName(name);
-        scouters.push(existing ?? await createScouter(name, { active: false, present: false }));
+        scouters.push(existing ?? await createScouter({ name, active: false, present: false }));
     }
 
-    // Real scouters who are marked present join the rotation for "future" matches only (no fake past reports),
-    // so the demo shows them a real shift with breaks.
-    const present = (await listScouters({ activeOnly: true })).filter(s => s.present && !s.name.startsWith('demo-') && !s.name.startsWith('__qa__'));
     const qualsAll = playable.filter(m => m.compLevel === 'qm');
     const nowOrdinal = qualsAll[Math.max(1, Math.floor((opts.revealShare ?? 0.6) * qualsAll.length)) - 1]?.ordinal ?? playable.length;
-    const futurePool = [...scouters, ...present.map(s => ({ id: s.id, name: s.name }))];
 
     await deleteMatchReports(event.id, { source: 'simulated' });
     await deletePitReports(event.id, { source: 'simulated' });
@@ -107,10 +103,8 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
         });
     }
     const nReports = await insertMatchReports(reports);
-    // Future matches: the real generator (blocks of 5, round robin, same station per scouter) over the demo pool plus present scouters.
-    const futureGen = generateAssignments(playable, { scouterIds: futurePool.map(s => s.id), blockSize: 5, skipBreaks: true, keepStations: true, fromOrdinal: nowOrdinal + 1, includePlayoffs: true });
     await deleteAssignments(event.id);
-    await upsertAssignments(event.id, [...assignments, ...futureGen.assignments]);
+    await upsertAssignments(event.id, assignments);
 
     // Pit reports: capability profile per team.
     const pits = teams.map((t, i) => {
@@ -130,6 +124,9 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
     // so the home screen, drive-team page and countdowns behave like a live event.
     const next = playable.find(m => m.ordinal === (nowMatch?.ordinal ?? 0) + 1) ?? nowMatch;
     if (next?.scheduledTime) await shiftMatchTimes(event.id, Date.now() + 12 * 60_000 - new Date(next.scheduledTime).getTime());
+    // Matches the simulated clock has not reached: the same automatic assignment a real event uses
+    // (demo crew plus every present scouter).
+    await autoAssign(event.id, 'demo simulated', { force: true });
 
     return { reports: nReports, pits: nPits, matches: playable.length };
 }

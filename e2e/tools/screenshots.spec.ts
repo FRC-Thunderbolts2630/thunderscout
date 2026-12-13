@@ -15,7 +15,7 @@ test('capture screens', async ({ page, request, browser }) => {
     await loginAs(page, qaName('lead'), { admin: true });
     const shots: [string, string][] = [
         ['home', '/'], ['scout', '/scout'], ['matches', '/matches'], ['teams', '/teams'], ['team', '/teams/2630'], ['drive', '/drive-team'],
-        ['pit', '/pit'], ['pitform', '/pit/2630'], ['admin', '/admin'], ['event', '/admin/event'], ['scouters', '/admin/scouters'],
+        ['pit', '/pit'], ['pitform', '/pit/2630'], ['admin', '/admin'], ['board', '/admin/board'], ['event', '/admin/event'], ['scouters', '/admin/scouters'],
         ['assignments', '/admin/assignments'], ['coverage', '/admin/coverage'], ['spr', '/admin/spr'], ['flags', '/admin/flags'], ['export', '/admin/export'], ['uploads', '/uploads'], ['settings', '/settings'], ['leaderboard', '/leaderboard'],
     ];
     for (const [name, url] of shots) {
@@ -27,6 +27,20 @@ test('capture screens', async ({ page, request, browser }) => {
     }
     const ev = await (await page.request.get('/api/events/active')).json();
     if (want('preview')) { await page.goto(`/matches/${ev.event.key}_qm3`); await page.waitForLoadState('networkidle'); await page.waitForTimeout(600); await page.screenshot({ path: `${OUT}/preview.png` }); }
+    // each role's home on a phone
+    for (const role of ['lead', 'strategy', 'admin'] as const) {
+        if (!want(`phone-home-${role}`)) continue;
+        const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+        const rp = await c.newPage();
+        await loginAs(rp, qaName(role), { role });
+        await rp.waitForLoadState('networkidle'); await rp.waitForTimeout(800);
+        await rp.screenshot({ path: `${OUT}/phone-home-${role}.png` });
+        await c.close();
+    }
+    if (want('phone-login')) {
+        const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+        const lp = await c.newPage(); await lp.goto('/login'); await lp.waitForTimeout(500); await lp.screenshot({ path: `${OUT}/phone-login.png` }); await c.close();
+    }
     // phone-sized scouting form
     if (ONLY && ![...ONLY].some(n => n.startsWith('phone-'))) return;
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

@@ -1,10 +1,12 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { isStaff } from './permissions';
 import type { Role, Session } from '@/app/lib/types';
+import { ROLES } from '@/app/lib/types';
 
 // Runs in the edge middleware too, so: jose only, no Node crypto.
 export const SESSION_COOKIE = 'ts_session';
 const SCOUTER_DAYS = 180;
-const ADMIN_DAYS = 30;
+const STAFF_DAYS = 30;
 
 const secret = () => {
     const s = process.env.AUTH_SECRET;
@@ -15,14 +17,15 @@ const secret = () => {
 export type SessionClaims = {
     sub: string;       // scouter id
     name: string;
+    username: string;
     role: Role;
     dev: string;       // device id
     team: number;      // our team
 };
 
 export async function signSession(claims: SessionClaims): Promise<string> {
-    const days = claims.role === 'admin' ? ADMIN_DAYS : SCOUTER_DAYS;
-    return new SignJWT({ name: claims.name, role: claims.role, dev: claims.dev, team: claims.team })
+    const days = cookieDays(claims.role);
+    return new SignJWT({ name: claims.name, usr: claims.username, role: claims.role, dev: claims.dev, team: claims.team })
         .setProtectedHeader({ alg: 'HS256' })
         .setSubject(claims.sub)
         .setIssuedAt()
@@ -34,12 +37,13 @@ export async function verifySession(token: string | undefined | null): Promise<S
     if (!token) return null;
     try {
         const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] });
-        const role = payload.role === 'admin' ? 'admin' : 'scouter';
+        const role: Role = ROLES.includes(payload.role as Role) ? (payload.role as Role) : 'scouter';
         const scouterId = Number(payload.sub);
         if (!Number.isInteger(scouterId) || typeof payload.name !== 'string') return null;
         return {
             scouterId,
             name: payload.name,
+            username: typeof payload.usr === 'string' ? payload.usr : '',
             role,
             deviceId: typeof payload.dev === 'string' ? payload.dev : '',
             ourTeam: typeof payload.team === 'number' ? payload.team : 2630,
@@ -58,4 +62,4 @@ export const sessionCookieOptions = (maxAgeDays: number) => ({
     maxAge: maxAgeDays * 24 * 60 * 60,
 });
 
-export const cookieDays = (role: Role) => (role === 'admin' ? ADMIN_DAYS : SCOUTER_DAYS);
+export function cookieDays(role: Role) { return isStaff(role) ? STAFF_DAYS : SCOUTER_DAYS; }

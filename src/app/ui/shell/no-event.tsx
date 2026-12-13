@@ -1,5 +1,6 @@
 'use client';
 
+import { can } from '@/app/lib/auth/permissions';
 import Link from 'next/link';
 import { CalendarDaysIcon } from '@heroicons/react/24/outline';
 import { EmptyState } from '@/app/ui/primitives/empty-state';
@@ -8,7 +9,7 @@ import { useSession } from '@/app/lib/auth/use-session';
 
 export function NoEvent({ compact }: { compact?: boolean }) {
     const { session } = useSession();
-    const admin = session?.role === 'admin';
+    const admin = can(session?.role, 'manageEvent');
     return (
         <EmptyState
             compact={compact}

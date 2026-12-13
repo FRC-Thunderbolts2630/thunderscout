@@ -94,7 +94,7 @@ export function ScanAdmin() {
 
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Scan QR handoff" back={{ href: '/admin', label: 'Admin' }} />
+            <PageHeader title="Scan QR handoff" back={{ href: '/admin', label: 'Manage' }} />
             <PageBody>
                 <div className="max-w-xl w-full mx-auto space-y-3">
                     <Card className="overflow-hidden">

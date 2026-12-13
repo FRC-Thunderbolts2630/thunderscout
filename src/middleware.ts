@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE, verifySession } from '@/app/lib/auth/jwt';
-import { requiresAdmin } from '@/app/lib/routes';
+import { requiredCap } from '@/app/lib/routes';
+import { can } from '@/app/lib/auth/permissions';
 
 // Public: login, auth API, health, cron, service worker, manifest, icons, offline page.
 const PUBLIC = [/^\/login$/, /^\/api\/auth\//, /^\/api\/health$/, /^\/api\/cron\//, /^\/sw\.js$/, /^\/manifest\.webmanifest$/, /^\/offline\.html$/, /^\/icons\//, /^\/icon\.png$/];
@@ -20,11 +21,11 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(url);
     }
 
-    if (requiresAdmin(pathname) && session.role !== 'admin') {
-        if (isApi) return NextResponse.json({ message: 'Admin passcode required.', reason: 'forbidden' }, { status: 403 });
-        // Pages render the unlock dialog in place (RequireRole), so deep links survive.
-        return NextResponse.next();
+    const cap = requiredCap(pathname);
+    if (cap && !can(session.role, cap) && isApi) {
+        return NextResponse.json({ message: 'Your role cannot do this.', reason: 'forbidden' }, { status: 403 });
     }
+    // Pages: the shell shows a "not available for your role" state in place, so deep links explain themselves.
     return NextResponse.next();
 }
 

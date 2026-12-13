@@ -2,7 +2,7 @@ import 'server-only';
 import { getSupabase } from '@/app/lib/supabase-server';
 import { must } from './rows';
 
-export type SettingKey = 'active_event_id' | 'scouting_open' | 'roster_locked' | 'include_flagged';
+export type SettingKey = 'active_event_id' | 'scouting_open' | 'include_flagged' | 'auto_assign' | 'assign_block_size';
 
 export async function getSetting<T>(key: SettingKey, fallback: T): Promise<T> {
     const res = await getSupabase().from('settings').select('value').eq('key', key).maybeSingle();

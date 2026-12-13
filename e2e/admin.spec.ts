@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, qaName, trackConsoleErrors, TEAM_PASSCODE } from './helpers';
+import { apiLogin, loginAs, qaName, trackConsoleErrors, usernameOf } from './helpers';
 import { seedEvent } from './seed';
 
 test.describe('admin', () => {
@@ -19,20 +19,31 @@ test.describe('admin', () => {
         expect(errors).toEqual([]);
     });
 
-    test('scouters page toggles presence and locks the roster', async ({ page, request }) => {
+    test('users page: add a user, change the role, toggle presence, reset the PIN', async ({ page, request }) => {
         await seedEvent(request);
-        const lead = qaName('lead');
-        await loginAs(page, lead, { admin: true });
+        await loginAs(page, qaName('lead'), { role: 'lead' });
         await page.goto('/admin/scouters');
-        const row = page.locator(`[data-testid="scouter-row"][data-scouter="${lead}"]`);
+        const name = qaName('rookie');
+        await page.getByRole('button', { name: /^Add/ }).click();
+        await page.getByLabel('Name', { exact: true }).fill(name);
+        await expect(page.getByLabel('Username')).toHaveValue(usernameOf(name));
+        // A lead cannot hand out the admin role.
+        await expect(page.getByLabel('Role', { exact: true }).locator('option')).toHaveText(['Scouter', 'Super scouter', 'Lead scouter', 'Drive team / strategy']);
+        await page.getByRole('button', { name: 'Add', exact: true }).click();
+        const row = page.locator(`[data-testid="scouter-row"][data-scouter="${name}"]`);
         await expect(row).toBeVisible();
-        await row.getByRole('switch', { name: `${lead} present` }).click();
-        await expect(row.getByRole('switch', { name: `${lead} present` })).toHaveAttribute('aria-checked', 'false');
-        await page.getByRole('switch', { name: 'Lock the roster' }).click();
-        await expect(page.getByRole('switch', { name: 'Lock the roster' })).toHaveAttribute('aria-checked', 'true');
-        // Locked roster: a brand-new name cannot sign in
-        const res = await request.post('/api/auth/session', { data: { passcode: TEAM_PASSCODE, scouterName: qaName('stranger'), deviceId: crypto.randomUUID() } });
-        expect(res.status()).toBe(403);
-        await page.getByRole('switch', { name: 'Lock the roster' }).click();
+        await expect(row).toContainText('PIN not set');
+        await row.getByLabel(`Role of ${name}`).selectOption('super_scouter');
+        await row.getByRole('switch', { name: `${name} present` }).click();
+        await expect(row.getByRole('switch', { name: `${name} present` })).toHaveAttribute('aria-checked', 'false');
+        // The new user picks a PIN; after a reset the PIN is gone again.
+        await apiLogin(request, name);
+        await page.reload();
+        await expect(row).toBeVisible();
+        await expect(row).not.toContainText('PIN not set');
+        await expect(row.getByLabel(`Role of ${name}`)).toHaveValue('super_scouter');
+        await row.getByRole('button', { name: `Reset PIN of ${name}` }).click();
+        await page.getByRole('button', { name: 'Reset PIN', exact: true }).click();
+        await expect(row).toContainText('PIN not set');
     });
 });

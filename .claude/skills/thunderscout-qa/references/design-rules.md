@@ -35,4 +35,4 @@ For a deeper check on a specific pattern: `python3 .claude/skills/ui-ux-pro-max/
 Clipped or overlapping text · truncated table headers · empty state missing when there is no data ·
 inconsistent card radius/border · buttons under 44 px on `phone-*` · the stepper or bottom bar covering
 content · raw palette colours standing out against the dark tokens · emoji glyphs · a page that is
-blank, stuck on a skeleton, or shows the unlock dialog unexpectedly.
+blank, stuck on a skeleton, or shows "This page is not part of your role" unexpectedly.

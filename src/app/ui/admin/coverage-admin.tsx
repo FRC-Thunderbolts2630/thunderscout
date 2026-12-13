@@ -52,7 +52,7 @@ export function CoverageAdmin() {
 
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Coverage" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={data?.event} />} primary={<Button variant="outline" onClick={load}><ArrowPathIcon className="w-4 h-4" /></Button>} />
+            <PageHeader title="Coverage" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={data?.event} />} primary={<Button variant="outline" onClick={load}><ArrowPathIcon className="w-4 h-4" /></Button>} />
             <PageBody>
                 <div className="max-w-6xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">
                     {noEvent && <NoEvent />}

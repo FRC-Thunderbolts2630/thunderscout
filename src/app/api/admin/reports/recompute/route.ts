@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, serverError } from '@/app/lib/api-helpers';
 import { listMatchReports, updateMatchReport } from '@/app/lib/db/reports';
 import { gameForYear } from '@/game';
@@ -10,7 +10,7 @@ export const maxDuration = 60;
 /** Re-derive every report of an event after a game-module change. `?event=<id>` */
 export async function POST(request: Request) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         const eventId = Number(new URL(request.url).searchParams.get('event'));
         if (!eventId) return jsonError('event is required', 400);
         const reports = await listMatchReports(eventId);

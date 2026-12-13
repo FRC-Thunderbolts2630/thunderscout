@@ -10,8 +10,9 @@ The `phone` Playwright project is added whenever the scout spec is selected (one
 | `src/app/lib/offline/**`, `src/app/sw.ts`, `(app)/uploads/**` | offline | scout | uploads, phone-home, phone-review |
 | `src/app/lib/qr/**`, `ui/scout/qr-handoff.tsx`, `ui/admin/scan-admin.tsx`, `(app)/admin/scan/**` | qr (no e2e; note) | scout | uploads, phone-review |
 | `src/app/lib/analytics/**`, `lib/hooks/use-event-analytics.ts` | analytics | admin | teams, team, preview, drive, spr, coverage |
-| `src/app/lib/assignments/**` | assignments | admin | assignments, coverage, home |
-| `src/app/lib/auth/**`, `src/middleware.ts`, `(auth)/**`, `ui/shell/{unlock-dialog,require-role}.tsx`, `lib/routes.ts` | auth | auth | phone-login, settings, admin |
+| `src/app/lib/assignments/**`, `lib/db/availability.ts` | assignments | roles, game | assignments, scouters, board, home |
+| `src/app/lib/auth/**`, `src/middleware.ts`, `(auth)/**`, `lib/routes.ts`, `api/admin/scouters/**` | auth | auth, roles | phone-login, settings, admin, scouters, phone-home-lead, phone-home-strategy, phone-home-admin |
+| `src/app/ui/home/**`, `(app)/page.tsx`, `(app)/admin/board/**`, `lib/hooks/use-board.ts`, `api/admin/{board,availability}/**` | role-home | roles | home, board, phone-home, phone-home-lead, phone-home-strategy, phone-home-admin |
 | `src/app/api/<seg>/**` | api:<seg> | auth→auth · admin→admin+auth · export, analytics→admin · reports, events→scout · scouters→auth · pit, photos, cron, health→none (note) | by route: export→export; analytics→teams,team,preview; admin/events,sync→event; admin/scouters,settings→scouters; admin/assignments→assignments; admin/coverage→coverage; admin/spr→spr; admin/reports→flags; reports→scout,uploads; events→home,scout; pit→pit,pitform; photos→pitform; auth,scouters→phone-login |
 | `src/app/ui/primitives/**`, `src/app/globals.css`, `tailwind.config.ts`, `ui/fonts.ts` | primitives | ALL | every target |
 | `src/app/ui/form/**` | form | scout | phone-pregame…phone-review, pitform |
@@ -34,7 +35,8 @@ The `phone` Playwright project is added whenever the scout spec is selected (one
 Checklists: `design` when any changed file matches `src/app/(ui|(app)|(auth))/**/*.tsx`, `globals.css` or `tailwind.config.ts`; `architecture` when anything under `src/`, `e2e/`, `supabase/migrations/` or a config file changed; `both` when both.
 
 ## e2e specs and their tests
-- `e2e/auth.spec.ts`: redirects signed-out visitors to login and back after sign in · admin pages ask for the admin passcode, then open · API enforces session and role.
+- `e2e/auth.spec.ts`: username + PIN sign-in, first-login PIN choice, wrong PIN · lockout after 5 tries and reset by a lead · API enforces session and each role (lead cannot touch admin accounts) · role change applies on refresh.
+- `e2e/roles.spec.ts`: scouter sees team analytics but not picklist/management · strategy, lead and admin homes · automatic fair assignment, hand-set (locked) cells survive a rebalance, leaving the event frees slots.
 - `e2e/scout.spec.ts`: pick a match, count, submit, and the report reaches the server with derived points · no-show short-circuits the form · offline: the report waits in the outbox and syncs when back online @phone (the only phone-project test).
 - `e2e/admin.spec.ts`: event page lists the seeded event, matches page shows the schedule · scouters page toggles presence and locks the roster.
 - `e2e/game.spec.ts`: home shows my next match, the break between assignments, and XP after a report (shift card, break timeline, +XP, leaderboard).

@@ -42,7 +42,6 @@ export const manualScheduleSchema = z.object({
 });
 
 export const settingsSchema = z.object({
-    rosterLocked: z.boolean().optional(),
     scoutingOpen: z.boolean().optional(),
     includeFlagged: z.boolean().optional(),
 });

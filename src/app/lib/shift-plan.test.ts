@@ -9,7 +9,7 @@ const match = (n: number, minutes: number, played = false): Match => ({
     redTeams: [100 + n, 200 + n, 300 + n], blueTeams: [400 + n, 500 + n, 600 + n],
     redScore: played ? 50 : null, blueScore: played ? 40 : null, winningAlliance: null, scoreBreakdown: null, videos: null, isStale: false,
 });
-const assign = (matchId: number, scouterId = 7): Assignment => ({ id: matchId, eventId: 1, matchId, matchKey: `e_qm${matchId}`, station: 'red2', scouterId, block: 1 });
+const assign = (matchId: number, scouterId = 7): Assignment => ({ id: matchId, eventId: 1, matchId, matchKey: `e_qm${matchId}`, station: 'red2', scouterId, block: 1, locked: false });
 // 12 matches every 8 minutes, a 60 minute lunch before match 9; matches 1-3 played.
 const matches = Array.from({ length: 12 }, (_, i) => match(i + 1, i * 8 + (i >= 8 ? 60 : 0), i < 3));
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { authErrorResponse, requireSession } from '@/app/lib/auth/session';
 import { parseBody, serverError } from '@/app/lib/api-helpers';
+import { can } from '@/app/lib/auth/permissions';
 import { gameForYear, hasGame } from '@/game';
 import { getEvent } from '@/app/lib/db/events';
 import { getMatchByKey } from '@/app/lib/db/matches';
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
                 let scouter = { id: session.scouterId, name: session.name };
                 let source: 'device' | 'qr' = r.source ?? 'device';
                 if (source === 'qr' && r.scouter) {
-                    if (session.role !== 'admin') { results.push({ id: r.id, status: 'rejected', reason: 'qr_requires_admin' }); continue; }
+                    if (!can(session.role, 'manageScouting')) { results.push({ id: r.id, status: 'rejected', reason: 'qr_requires_lead' }); continue; }
                     const s = await getScouter(r.scouter.id);
                     scouter = s ? { id: s.id, name: s.name } : { id: session.scouterId, name: session.name };
                 } else source = 'device';

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, parseBody, serverError } from '@/app/lib/api-helpers';
 import { getMatchReport, updateMatchReport } from '@/app/lib/db/reports';
 import { gameForYear } from '@/game';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         const id = (await params).id;
         const { data, error } = await parseBody(request, updateReportSchema);
         if (error) return error;

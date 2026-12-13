@@ -10,10 +10,13 @@ function fromEnvFile(key: string): string | undefined {
         return line ? line.slice(key.length + 1).trim() : undefined;
     } catch { return undefined; }
 }
-export const TEAM_PASSCODE = process.env.TEAM_PASSCODE ?? fromEnvFile('TEAM_PASSCODE') ?? '2630';
 export const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE ?? fromEnvFile('ADMIN_PASSCODE') ?? 'thunder-admin';
+/** One PIN for every QA account (6 digits, valid for every role). */
+export const QA_PIN = '263026';
+export type QaRole = 'scouter' | 'super_scouter' | 'lead' | 'strategy' | 'admin';
 
-export const qaName = (label: string) => `${QA_PREFIX} ${label} ${Date.now().toString(36)}`;
+export const qaName = (label: string) => `${QA_PREFIX} ${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+export const usernameOf = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
 
 /** Collect console errors and page crashes so a test can assert there were none. */
 export function trackConsoleErrors(page: Page): string[] {
@@ -26,40 +29,61 @@ export function trackConsoleErrors(page: Page): string[] {
     return errors;
 }
 
-/** Sign in through the UI as `name` (created on the fly), optionally unlocking admin. */
-export async function loginAs(page: Page, name: string, opts: { admin?: boolean } = {}) {
-    await page.goto('/login');
-    await page.getByLabel('Team passcode').fill(TEAM_PASSCODE);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
-    const existing = page.getByRole('radio', { name, exact: true });
-    if (await existing.count()) {
-        await existing.click();
-    } else {
-        await page.getByRole('button', { name: "I'm not on the list" }).click();
-        await page.getByRole('textbox', { name: 'Your name', exact: true }).fill(name);
-    }
-    await page.getByRole('button', { name: 'Start scouting' }).click();
-    await expect(page).toHaveURL(/\/($|\?)/);
-    if (opts.admin) await unlockAdmin(page);
-}
+type LoginOpts = { role?: QaRole; admin?: boolean; present?: boolean };
+const roleOf = (o: LoginOpts): QaRole => o.role ?? (o.admin ? 'admin' : 'scouter');
 
-export async function unlockAdmin(page: Page) {
-    await page.goto('/settings');
-    await page.getByRole('button', { name: 'Unlock admin' }).click();
-    await page.getByLabel('Admin passcode').fill(ADMIN_PASSCODE);
-    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
-    await expect(page.getByText('Admin', { exact: true }).first()).toBeVisible();
-}
-
-/** API session cookie for request-level tests (scouter or admin). */
-export async function apiLogin(request: APIRequestContext, name: string, opts: { admin?: boolean } = {}) {
-    const deviceId = crypto.randomUUID();
-    const res = await request.post('/api/auth/session', { data: { passcode: TEAM_PASSCODE, scouterName: name, deviceId } });
+/** Admin account through the bootstrap passcode; leaves the context signed in as that admin. */
+export async function bootstrapAdmin(request: APIRequestContext, name: string) {
+    const res = await request.post('/api/auth/bootstrap', { data: { passcode: ADMIN_PASSCODE, username: usernameOf(name), name, pin: QA_PIN, deviceId: crypto.randomUUID() } });
     expect(res.ok(), await res.text()).toBeTruthy();
-    if (opts.admin) {
-        const up = await request.post('/api/auth/elevate', { data: { passcode: ADMIN_PASSCODE } });
-        expect(up.ok(), await up.text()).toBeTruthy();
+}
+
+/**
+ * Make sure the account exists with the role (created by a throwaway QA admin, as a lead would do it),
+ * and leave the context signed out. QA scouters are created "not present" unless asked, so they stay
+ * out of automatic assignment.
+ */
+export async function ensureUser(request: APIRequestContext, name: string, opts: LoginOpts = {}) {
+    const role = roleOf(opts);
+    if (role === 'admin') await bootstrapAdmin(request, name);
+    else {
+        await bootstrapAdmin(request, `${QA_PREFIX} boss`);
+        const res = await request.post('/api/admin/scouters', { data: { name, username: usernameOf(name), role, present: opts.present ?? false } });
+        expect(res.ok() || res.status() === 409, await res.text()).toBeTruthy();
+    }
+    await request.post('/api/auth/logout');
+}
+
+/** Sign in through the UI as `name` with the given role (default scouter): username, then PIN (chosen on first login). */
+export async function loginAs(page: Page, name: string, opts: LoginOpts = {}) {
+    await ensureUser(page.request, name, opts);
+    await page.goto('/login');
+    await page.getByLabel('Username').fill(usernameOf(name));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    const first = page.getByLabel('New PIN');
+    const pin = page.getByLabel('PIN', { exact: true });
+    await expect(first.or(pin)).toBeVisible();
+    if (await first.isVisible()) {
+        await first.fill(QA_PIN);
+        await page.getByLabel('Repeat PIN').fill(QA_PIN);
+        await page.getByRole('button', { name: 'Save PIN and sign in' }).click();
+    } else {
+        await pin.fill(QA_PIN);
+        await page.getByRole('button', { name: 'Sign in' }).click();
+    }
+    await expect(page).toHaveURL(/\/($|\?)/);
+}
+
+/** API session cookie for request-level tests, as `name` with the given role. */
+export async function apiLogin(request: APIRequestContext, name: string, opts: LoginOpts = {}) {
+    await ensureUser(request, name, opts);
+    const deviceId = crypto.randomUUID();
+    const username = usernameOf(name);
+    const res = await request.post('/api/auth/login', { data: { username, pin: QA_PIN, deviceId } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    if ((await res.json()).mustSetPin) {
+        const set = await request.post('/api/auth/set-pin', { data: { username, newPin: QA_PIN, deviceId } });
+        expect(set.ok(), await set.text()).toBeTruthy();
     }
 }
 
@@ -77,9 +101,9 @@ export async function cleanupQa(request: APIRequestContext) {
     const sc = await request.get('/api/admin/scouters');
     if (sc.ok()) {
         const { scouters } = await sc.json();
-        for (const s of scouters as { id: number; name: string }[]) {
-            if (s.name.startsWith(QA_PREFIX) && s.name !== janitor) await request.delete(`/api/admin/scouters/${s.id}`);
-        }
+        const qa = (scouters as { id: number; name: string }[]).filter(s => s.name.startsWith(QA_PREFIX));
+        // The janitor removes itself last.
+        for (const s of [...qa.filter(s => s.name !== janitor), ...qa.filter(s => s.name === janitor)]) await request.delete(`/api/admin/scouters/${s.id}`);
     }
 }
 

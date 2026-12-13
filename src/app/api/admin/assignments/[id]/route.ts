@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { parseBody, serverError } from '@/app/lib/api-helpers';
 import { deleteAssignment, updateAssignment } from '@/app/lib/db/assignments';
 import { updateSchema } from '../schema';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         const { data, error } = await parseBody(request, updateSchema);
         if (error) return error;
         await updateAssignment(Number((await params).id), data.scouterId);
@@ -20,7 +20,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_r: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         await deleteAssignment(Number((await params).id));
         return new NextResponse(null, { status: 204 });
     } catch (e) {

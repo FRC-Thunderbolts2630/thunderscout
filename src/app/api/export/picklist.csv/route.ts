@@ -1,4 +1,4 @@
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { intParam, jsonError, serverError } from '@/app/lib/api-helpers';
 import { getActiveEvent, getEvent } from '@/app/lib/db/events';
 import { buildPicklistTable, toCsv, toTsv } from '@/app/lib/export/picklist-csv';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 /** `?event=<id|active>&mode=mean|ema|capability&extended=1&format=csv|tsv&includeDemo=1` */
 export async function GET(request: Request) {
     try {
-        await requireAdmin();
+        await requireCap('strategy');
         const url = new URL(request.url);
         const p = url.searchParams.get('event') ?? 'active';
         const event = p === 'active' ? await getActiveEvent() : await getEvent(intParam(p) ?? 0);

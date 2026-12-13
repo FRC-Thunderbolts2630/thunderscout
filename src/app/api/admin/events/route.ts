@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, parseBody, serverError } from '@/app/lib/api-helpers';
 import { listEvents, upsertEvent, getEventByKey } from '@/app/lib/db/events';
 import { getActiveEventId, setSetting } from '@/app/lib/db/settings';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
     try {
-        await requireAdmin();
+        await requireCap('manageEvent');
         const [events, activeEventId] = await Promise.all([listEvents(), getActiveEventId()]);
         return NextResponse.json({ events, activeEventId, tbaConfigured: tbaConfigured() });
     } catch (e) {
@@ -23,7 +23,7 @@ export async function GET() {
 /** Create an event from TBA, by hand, or as a demo built from a past TBA event. */
 export async function POST(request: Request) {
     try {
-        await requireAdmin();
+        await requireCap('manageEvent');
         const { data, error } = await parseBody(request, createEventSchema);
         if (error) return error;
 

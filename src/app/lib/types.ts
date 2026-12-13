@@ -1,10 +1,13 @@
 // Shared app types (season-agnostic). Season-specific answer shapes live in src/game/<year>.
 
-export type Role = 'scouter' | 'admin';
+export type Role = 'scouter' | 'super_scouter' | 'lead' | 'strategy' | 'admin';
+export const ROLES: readonly Role[] = ['scouter', 'super_scouter', 'lead', 'strategy', 'admin'];
+export const ROLE_LABELS: Record<Role, string> = { scouter: 'Scouter', super_scouter: 'Super scouter', lead: 'Lead scouter', strategy: 'Drive team / strategy', admin: 'Admin' };
 
 export type Session = {
     scouterId: number;
     name: string;
+    username: string;
     role: Role;
     deviceId: string;
     ourTeam: number;
@@ -79,9 +82,13 @@ export const teamAtStation = (m: Pick<Match, 'redTeams' | 'blueTeams'>, s: Stati
 export type Scouter = {
     id: number;
     name: string;
+    username: string;
+    role: Role;
     active: boolean;
     present: boolean;
-    isAdmin: boolean;
+    /** No PIN yet: the user chooses one at first login. */
+    mustSetPin: boolean;
+    lockedUntil: string | null;
     lastSeenAt: string | null;
 };
 
@@ -93,6 +100,8 @@ export type Assignment = {
     station: Station;
     scouterId: number;
     block: number | null;
+    /** Set by hand by a lead: automatic rebalancing leaves it alone. */
+    locked: boolean;
 };
 
 export type ReportStatus = 'submitted' | 'flagged' | 'void';

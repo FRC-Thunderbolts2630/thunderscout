@@ -39,7 +39,7 @@ export function ExportAdmin() {
     };
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Export for ThunderPick" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={preview?.event} />}
+            <PageHeader title="Export for ThunderPick" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={preview?.event} />}
                 primary={<a href={`/api/export/picklist.csv?${q}`} className="focus-ring inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-brand text-on-brand font-semibold text-sm hover:bg-[#3ad571]" download><ArrowDownTrayIcon className="w-4 h-4" /> <span className="hidden sm:inline">Download CSV</span><span className="sm:hidden">CSV</span></a>} />
             <PageBody>
                 <div className="max-w-6xl w-full mx-auto space-y-3">

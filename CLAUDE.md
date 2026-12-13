@@ -7,7 +7,8 @@ analytics, match strategy, admin tooling. Same design system and Supabase projec
 ## Stack
 - Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3.4 (tokens in `src/app/globals.css`, copied from ThunderPick: do not restyle).
 - Supabase via the **service-role key, server-only** (`src/app/lib/supabase-server.ts`); the browser only calls `/api/*`. RLS on, no policies.
-- Auth: team passcode + scouter name → JWT cookie (`src/app/lib/auth`). Admin passcode elevates. `src/middleware.ts` gates routes; `src/app/lib/routes.ts` is the single source of nav + roles.
+- Auth: every user has a username + personal PIN (scrypt, lockout after 5 tries) → JWT cookie (`src/app/lib/auth`). `ADMIN_PASSCODE` is only for "Set up admin" (bootstrap / recovery). Five roles (`scouter`, `super_scouter`, `lead`, `strategy`, `admin`) map to capabilities in `src/app/lib/auth/permissions.ts`: check `can(role, cap)` / `requireCap(cap)`, never compare role names. `src/middleware.ts` gates routes; `src/app/lib/routes.ts` is the single source of nav + the capability each page needs.
+- Assignments are automatic (`src/app/lib/assignments`): `autoAssign` rebuilds unplayed, unlocked slots with equal work and breaks whenever the schedule, users, presence or days off change; cells a lead sets by hand are `locked`.
 - Offline: Serwist service worker (`src/app/sw.ts`) + Dexie outbox (`src/app/lib/offline`). QR handoff for phones with no signal.
 - Season config lives ONLY in `src/game/<year>/` behind `GameConfig` (`src/game/types.ts`). Never import `@/game/2026` outside `src/game`; use `gameForYear(event.year)`.
 

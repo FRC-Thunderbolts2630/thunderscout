@@ -91,7 +91,7 @@ export function EventAdmin() {
         <div className="flex flex-col h-full">
             <PageHeader
                 title="Event"
-                back={{ href: '/admin', label: 'Admin' }}
+                back={{ href: '/admin', label: 'Manage' }}
                 primary={<Button variant="primary" onClick={() => setCreate('tba')}><PlusIcon className="w-4 h-4" /> <span className="hidden sm:inline">Add event</span><span className="sm:hidden">Add</span></Button>}
                 menuItems={[
                     { label: 'Add from The Blue Alliance', icon: CalendarDaysIcon, onSelect: () => setCreate('tba') },

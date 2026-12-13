@@ -5,9 +5,10 @@ port=${QA_PORT:-3123}
 base="http://localhost:$port"
 jar=$(mktemp)
 uuid=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid; print(uuid.uuid4())')
-curl -s -c "$jar" -o /dev/null -X POST "$base/api/auth/session" -H 'content-type: application/json' \
-  -d "{\"passcode\":\"${TEAM_PASSCODE:-2630}\",\"scouterName\":\"__qa__ janitor\",\"deviceId\":\"$uuid\"}" || { echo "qa-leftovers: dev server on :$port not reachable"; rm -f "$jar"; exit 0; }
-curl -s -b "$jar" -c "$jar" -o /dev/null -X POST "$base/api/auth/elevate" -H 'content-type: application/json' -d "{\"passcode\":\"${ADMIN_PASSCODE:-thunder-admin}\"}"
+# Sign in as a throwaway QA admin through the bootstrap passcode (read from .env.local, never printed).
+pass=${ADMIN_PASSCODE:-$(grep -E '^ADMIN_PASSCODE=' .env.local 2>/dev/null | cut -d= -f2-)}
+curl -s -c "$jar" -o /dev/null -X POST "$base/api/auth/bootstrap" -H 'content-type: application/json' \
+  -d "{\"passcode\":\"${pass:-thunder-admin}\",\"username\":\"__qa__.janitor\",\"name\":\"__qa__ janitor\",\"pin\":\"263026\",\"deviceId\":\"$uuid\"}" || { echo "qa-leftovers: dev server on :$port not reachable"; rm -f "$jar"; exit 0; }
 list() { # kind url
   curl -s -b "$jar" "$base$2" | KIND="$1" python3 -c '
 import sys, json, os
@@ -31,6 +32,10 @@ echo "QA leftovers:"; [ -n "$events" ] && echo "$events" | sed 's/^/  event   /'
 if [ "${1:-}" = "--delete" ]; then
   echo "$events" | awk '{print $1}' | grep -E '^[0-9]+$' | while read -r id; do curl -s -b "$jar" -o /dev/null -X DELETE "$base/api/admin/events/$id"; done
   echo "$scouters" | awk '{print $1}' | grep -E '^[0-9]+$' | while read -r id; do curl -s -b "$jar" -o /dev/null -X DELETE "$base/api/admin/scouters/$id"; done
+  # the janitor account removes itself last
+  curl -s -b "$jar" "$base/api/admin/scouters" | python3 -c 'import sys,json
+try: print(*[r["id"] for r in json.load(sys.stdin).get("scouters",[]) if r.get("name")=="__qa__ janitor"])
+except Exception: pass' | tr ' ' '\n' | grep -E '^[0-9]+$' | while read -r id; do curl -s -b "$jar" -o /dev/null -X DELETE "$base/api/admin/scouters/$id"; done
   echo "deleted"
 fi
 rm -f "$jar"

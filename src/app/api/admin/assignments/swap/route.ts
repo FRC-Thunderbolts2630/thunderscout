@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, parseBody, serverError } from '@/app/lib/api-helpers';
 import { getSupabase } from '@/app/lib/supabase-server';
 import { updateAssignment } from '@/app/lib/db/assignments';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 /** Swap the scouters of two assignment rows. */
 export async function POST(request: Request) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         const { data, error } = await parseBody(request, swapSchema);
         if (error) return error;
         const { data: rows } = await getSupabase().from('scouting_assignments').select('id, scouter_id').in('id', [data.aId, data.bId]);

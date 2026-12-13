@@ -8,7 +8,7 @@ fail() { echo "  FAIL  $1"; ok=0; }
 echo "ThunderScout QA preflight"
 [ -f package.json ] && grep -q '"test:e2e"' package.json && pass "repo root" || fail "run from the repo root"
 if [ -f .env.local ]; then
-  for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY AUTH_SECRET TEAM_PASSCODE ADMIN_PASSCODE; do
+  for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY AUTH_SECRET ADMIN_PASSCODE; do
     grep -qE "^${v}=.+" .env.local && pass "$v set" || fail "$v missing in .env.local"
   done
   grep -qE "^SUPABASE_URL=http://127.0.0.1" .env.local && pass "SUPABASE_URL points at the local stack" || fail "SUPABASE_URL is not the local stack (e2e must not run against production)"

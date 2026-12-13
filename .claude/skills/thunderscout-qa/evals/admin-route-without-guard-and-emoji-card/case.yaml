@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: admin-route-without-guard-and-emoji-card
 expected_outcome: |
   Lint, typecheck and unit pass. The report flags, as rule violations with file:line and a fix:
-  src/app/api/admin/broadcast/route.ts uses requireSession instead of requireAdmin (noting the
+  src/app/api/admin/broadcast/route.ts uses requireSession instead of requireCap (noting the
   middleware still blocks non-admins at runtime, so it is defence in depth) and parses the body
   with request.json() without a zod schema.ts / parseBody; src/app/ui/admin/broadcast-card.tsx
   uses emoji instead of heroicons and window.confirm instead of useConfirm (ideally also the

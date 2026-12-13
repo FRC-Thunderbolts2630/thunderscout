@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { SparklesIcon, ArrowsRightLeftIcon, ClipboardDocumentIcon, TableCellsIcon } from '@heroicons/react/24/outline';
+import { ScaleIcon, ArrowsRightLeftIcon, ClipboardDocumentIcon, TableCellsIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
 import { Dialog } from '@/app/ui/primitives/dialog';
@@ -12,9 +12,8 @@ import { MenuSurface, type MenuItem } from '@/app/ui/primitives/menu';
 import { Pill, Tag } from '@/app/ui/primitives/pill';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { EmptyState } from '@/app/ui/primitives/empty-state';
-import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
 import { useToast } from '@/app/ui/primitives/toast';
-import { useConfirm } from '@/app/ui/primitives/confirm';
+import { scoutsMatches } from '@/app/lib/auth/permissions';
 import { EventChip } from '@/app/ui/shell/event-chip';
 import { NoEvent } from '@/app/ui/shell/no-event';
 import { api, ApiError } from '@/app/lib/client-api';
@@ -23,31 +22,37 @@ import { fmtTime } from '@/app/lib/format';
 
 type Data = { event: EventSummary; assignments: Assignment[]; matches: Match[]; scouters: Scouter[]; scouted: Record<number, number>; lockedMatchIds: number[] };
 
+const perScouterOf = (assignments: Assignment[], id: number) => assignments.filter(a => a.scouterId === id).length;
+
 export function AssignmentsAdmin() {
     const toast = useToast();
-    const confirm = useConfirm();
     const [data, setData] = useState<Data | null>(null);
     const [noEvent, setNoEvent] = useState(false);
     const [gen, setGen] = useState(false);
+    const [auto, setAuto] = useState<{ auto: boolean; blockSize: number }>({ auto: true, blockSize: 5 });
     const [filterScouter, setFilterScouter] = useState<number | 'all'>('all');
     const [menu, setMenu] = useState<{ anchor: DOMRect; match: Match; station: Station } | null>(null);
     const [swapFrom, setSwapFrom] = useState<Assignment | null>(null);
 
     const load = useCallback(async () => {
-        try { setData(await api<Data>('/api/admin/assignments')); setNoEvent(false); }
+        try {
+            setData(await api<Data>('/api/admin/assignments')); setNoEvent(false);
+            api<{ auto: boolean; blockSize: number }>('/api/admin/availability').then(a => setAuto({ auto: a.auto, blockSize: a.blockSize })).catch(() => {});
+        }
         catch (e) { if (e instanceof ApiError && e.reason === 'no_event') setNoEvent(true); else toast({ type: 'error', message: (e as Error).message }); }
     }, [toast]);
     useEffect(() => { load(); }, [load]);
 
     const byKey = useMemo(() => new Map((data?.assignments ?? []).map(a => [`${a.matchId}:${a.station}`, a])), [data]);
     const nameOf = useMemo(() => new Map((data?.scouters ?? []).map(s => [s.id, s.name])), [data]);
-    const present = useMemo(() => (data?.scouters ?? []).filter(s => s.active && s.present), [data]);
+    const present = useMemo(() => (data?.scouters ?? []).filter(s => s.active && s.present && scoutsMatches(s.role)), [data]);
+    const spread = useMemo(() => { const v = present.map(s => perScouterOf(data?.assignments ?? [], s.id)); return v.length ? { min: Math.min(...v), max: Math.max(...v), avg: v.reduce((a, b) => a + b, 0) / v.length } : null; }, [present, data]);
     const locked = useMemo(() => new Set(data?.lockedMatchIds ?? []), [data]);
     const perScouter = useMemo(() => { const m = new Map<number, number>(); for (const a of data?.assignments ?? []) m.set(a.scouterId, (m.get(a.scouterId) ?? 0) + 1); return m; }, [data]);
 
-    const setSlot = async (match: Match, station: Station, scouterId: number | null) => {
+    const setSlot = async (match: Match, station: Station, scouterId: number | null, lockedSlot = true) => {
         if (!data) return;
-        await api('/api/admin/assignments/set', { body: { eventId: data.event.id, matchId: match.id, station, scouterId } });
+        await api('/api/admin/assignments/set', { body: { eventId: data.event.id, matchId: match.id, station, scouterId, locked: lockedSlot } });
         load();
     };
     const swap = async (a: Assignment, b: Assignment) => {
@@ -73,8 +78,8 @@ export function AssignmentsAdmin() {
     const visibleMatches = data?.matches ?? [];
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Assignments" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={data?.event} />}
-                primary={<Button variant="primary" onClick={() => setGen(true)}><SparklesIcon className="w-4 h-4" /> Generate…</Button>}
+            <PageHeader title="Assignments" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={data?.event} />}
+                primary={<Button variant="primary" onClick={() => setGen(true)}><ScaleIcon className="w-4 h-4" /> Rebalance…</Button>}
                 menuItems={[{ label: 'Copy as table (TSV)', icon: ClipboardDocumentIcon, onSelect: copyTsv }]} />
             <PageBody>
                 <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">
@@ -84,7 +89,8 @@ export function AssignmentsAdmin() {
                         <>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Pill tone={present.length ? 'brand' : 'warn'} dot><span className="tabular-nums font-semibold text-fg">{present.length}</span> present</Pill>
-                                <Pill tone="muted" dot><span className="tabular-nums font-semibold text-fg">{data.assignments.length}</span> slots assigned</Pill>
+                                <Pill tone={auto.auto ? 'info' : 'muted'} dot testId="auto-pill">{auto.auto ? 'Auto' : 'Manual'} · blocks of {auto.blockSize}</Pill>
+                                {spread && <Pill tone={spread.max - spread.min > auto.blockSize ? 'warn' : 'muted'} dot testId="fairness">Slots each: <span className="tabular-nums font-semibold text-fg">{spread.min}–{spread.max}</span> (avg {spread.avg.toFixed(1)})</Pill>}
                                 {swapFrom && <Tag tone="info"><ArrowsRightLeftIcon className="w-3 h-3 mr-1" />Pick the slot to swap with {nameOf.get(swapFrom.scouterId)} · <button className="underline" onClick={() => setSwapFrom(null)}>cancel</button></Tag>}
                                 <div className="ml-auto flex items-center gap-2">
                                     <label className="text-xs text-fg-muted" htmlFor="filter-scouter">Show</label>
@@ -94,7 +100,7 @@ export function AssignmentsAdmin() {
                                     </select>
                                 </div>
                             </div>
-                            {present.length === 0 && <div role="alert" className="rounded-xl border border-warn/30 bg-warn/[0.07] px-4 py-2.5 text-sm">No scouters are marked present. Mark them on the Scouters page before generating.</div>}
+                            {present.length === 0 && <div role="alert" className="rounded-xl border border-warn/30 bg-warn/[0.07] px-4 py-2.5 text-sm">No scouters are marked present. Mark them on the Users page and matches are assigned automatically.</div>}
                             {data.matches.length === 0 ? <EmptyState compact icon={TableCellsIcon} title="No schedule yet" description="Sync the event or paste a schedule first." /> : (
                                 <div className="relative -mx-4 sm:mx-0 sm:rounded-2xl border-y sm:border border-line/[0.08] bg-surface overflow-auto flex-1 min-h-0">
                                     <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="Assignments grid">
@@ -119,7 +125,7 @@ export function AssignmentsAdmin() {
                                                             const a = byKey.get(`${m.id}:${s}`);
                                                             const team = teamAtStation(m, s);
                                                             const dim = filterScouter !== 'all' && a?.scouterId !== filterScouter;
-                                                            const isSwapSource = swapFrom?.id === a?.id;
+                                                            const isSwapSource = !!a && swapFrom?.id === a.id;
                                                             return (
                                                                 <td key={s} className="px-1 border-b border-line/[0.06]">
                                                                     <button type="button" aria-label={`Assign ${matchLabel(m)} ${s} team ${team ?? ''}`}
@@ -132,7 +138,8 @@ export function AssignmentsAdmin() {
                                                                             a ? 'bg-surface-3 hover:bg-[#283246]' : 'border border-dashed border-line/15 hover:border-brand/40 text-fg-subtle',
                                                                             dim && 'opacity-30', isSwapSource && 'ring-2 ring-info')}>
                                                                         <span className="text-[11px] tabular-nums text-fg-subtle w-9 shrink-0">{team ?? ''}</span>
-                                                                        <span className="truncate text-sm">{a ? nameOf.get(a.scouterId) ?? `#${a.scouterId}` : '—'}</span>
+                                                                        <span className="truncate text-sm flex-1">{a ? nameOf.get(a.scouterId) ?? `#${a.scouterId}` : '—'}</span>
+                                                                        {a?.locked && <LockClosedIcon data-testid="slot-locked" className="w-3 h-3 shrink-0 text-warn" aria-label="Set by hand" />}
                                                                     </button>
                                                                 </td>
                                                             );
@@ -144,54 +151,46 @@ export function AssignmentsAdmin() {
                                     </table>
                                 </div>
                             )}
-                            <p className="text-xs text-fg-subtle">Tap a cell to assign. Right-click (or long-press) a cell, then tap another to swap the two scouters. Matches already scouted are never regenerated.</p>
+                            <p className="text-xs text-fg-subtle">Tap a cell to assign by hand: it gets a lock and automatic assignment leaves it alone. Right-click (or long-press) a cell, then tap another to swap. Played and scouted matches never change.</p>
                         </>
                     )}
                 </div>
             </PageBody>
             <MenuSurface open={!!menu} onClose={() => setMenu(null)} anchor={menu?.anchor ?? null} items={menuItems} title={menu ? `${matchLabel(menu.match)} · ${stationShort(menu.station)} · ${teamAtStation(menu.match, menu.station) ?? ''}` : undefined} label="Assign scouter" width={260}>
+                {menu && byKey.get(`${menu.match.id}:${menu.station}`)?.locked && (
+                    <button type="button" role="menuitem" onClick={() => { const a = byKey.get(`${menu.match.id}:${menu.station}`)!; setSlot(menu.match, menu.station, a.scouterId, false); setMenu(null); }} className="w-full flex items-center gap-3 rounded-lg px-3 h-12 sm:h-9 text-left text-[15px] sm:text-sm text-fg hover:bg-surface-3"><LockOpenIcon className="w-4 h-4 text-fg-muted" /> Back to automatic</button>
+                )}
                 {menu && byKey.get(`${menu.match.id}:${menu.station}`) && (
                     <button type="button" role="menuitem" onClick={() => { setSwapFrom(byKey.get(`${menu.match.id}:${menu.station}`)!); setMenu(null); }} className="w-full flex items-center gap-3 rounded-lg px-3 h-12 sm:h-9 text-left text-[15px] sm:text-sm text-fg hover:bg-surface-3"><ArrowsRightLeftIcon className="w-4 h-4 text-fg-muted" /> Swap with…</button>
                 )}
             </MenuSurface>
-            {gen && data && <GenerateDialog event={data.event} scouters={present} matchCount={data.matches.length} onClose={() => setGen(false)} onDone={() => { setGen(false); load(); }} confirmFn={confirm} />}
+            {gen && data && <RebalanceDialog event={data.event} scouters={present} matchCount={data.matches.filter(m => m.redScore === null).length} initialBlock={auto.blockSize} initialAuto={auto.auto} onClose={() => setGen(false)} onDone={() => { setGen(false); load(); }} />}
         </div>
     );
 }
 
-function GenerateDialog({ event, scouters, matchCount, onClose, onDone, confirmFn }: { event: EventSummary; scouters: Scouter[]; matchCount: number; onClose: () => void; onDone: () => void; confirmFn: ReturnType<typeof useConfirm> }) {
+function RebalanceDialog({ event, scouters, matchCount, initialBlock, initialAuto, onClose, onDone }: { event: EventSummary; scouters: Scouter[]; matchCount: number; initialBlock: number; initialAuto: boolean; onClose: () => void; onDone: () => void }) {
     const toast = useToast();
-    const [blockSize, setBlockSize] = useState('5');
-    const [breakMinutes, setBreakMinutes] = useState('30');
-    const [skipBreaks, setSkipBreaks] = useState(false);
-    const [keepStations, setKeepStations] = useState(true);
-    const [includePlayoffs, setIncludePlayoffs] = useState(false);
-    const [fromOrdinal, setFromOrdinal] = useState('1');
+    const [blockSize, setBlockSize] = useState(String(initialBlock));
+    const [auto, setAuto] = useState(initialAuto);
     const [busy, setBusy] = useState(false);
     const est = scouters.length ? Math.round((matchCount * 6) / scouters.length) : 0;
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!(await confirmFn({ title: 'Generate assignments?', message: 'Existing assignments for matches that have not been scouted yet are replaced.', confirmLabel: 'Generate' }))) return;
         setBusy(true);
         try {
-            const r = await api<{ assigned: number; matches: number; stoppedAtBreak: boolean; lastOrdinal: number | null }>('/api/admin/assignments/generate', { body: { eventId: event.id, blockSize: Number(blockSize), breakMinutes: Number(breakMinutes), skipBreaks, keepStations, includePlayoffs, fromOrdinal: Number(fromOrdinal) } });
-            toast({ type: 'success', message: `${r.assigned} slots over ${r.matches} matches assigned${r.stoppedAtBreak ? ` · stopped at the break after match ${r.lastOrdinal}; run again after the break` : ''}.` });
+            const r = await api<{ assigned: number; matches: number; scouters: number; openSlots: number }>('/api/admin/assignments/rebalance', { body: { eventId: event.id, blockSize: Math.min(20, Math.max(1, Number(blockSize) || 5)), auto } });
+            toast({ type: r.openSlots ? 'info' : 'success', message: `${r.assigned} slots over ${r.matches} matches shared by ${r.scouters} scouters${r.openSlots ? ` · ${r.openSlots} slots left open (not enough scouters)` : ''}.` });
             onDone();
-        } catch (err) { toast({ type: 'error', message: err instanceof ApiError ? err.message : 'Generation failed' }); setBusy(false); }
+        } catch (err) { toast({ type: 'error', message: err instanceof ApiError ? err.message : 'Rebalance failed' }); setBusy(false); }
     };
     return (
-        <Dialog title="Generate assignments" description={`${scouters.length} present scouters · ${matchCount} matches · about ${est} slots each.`} onClose={onClose} size="sm"
-            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="gen-form" loading={busy} disabled={scouters.length === 0}>Generate</Button></>}>
-            <form id="gen-form" onSubmit={submit} className="space-y-3 pb-2">
-                <div className="grid grid-cols-3 gap-2">
-                    <Field label="Block" htmlFor="blockSize" hint="matches per rotation"><TextInput id="blockSize" inputMode="numeric" value={blockSize} onChange={e => setBlockSize(e.target.value)} /></Field>
-                    <Field label="Break" htmlFor="breakMin" hint="minutes"><TextInput id="breakMin" inputMode="numeric" value={breakMinutes} onChange={e => setBreakMinutes(e.target.value)} /></Field>
-                    <Field label="From match" htmlFor="fromOrdinal" hint="ordinal"><TextInput id="fromOrdinal" inputMode="numeric" value={fromOrdinal} onChange={e => setFromOrdinal(e.target.value)} /></Field>
-                </div>
-                <Switch label="Keep the same station across blocks" checked={keepStations} onChange={setKeepStations} />
-                <Switch label="Continue past breaks" checked={skipBreaks} onChange={setSkipBreaks} hint="else stop at the first" />
-                <Switch label="Include playoff matches" checked={includePlayoffs} onChange={setIncludePlayoffs} />
-                <p className="text-xs text-fg-subtle">Round-robin by fewest matches scouted first. Matches that already have reports are left alone.</p>
+        <Dialog title="Rebalance assignments" description={`${scouters.length} scouters present · ${matchCount} matches · about ${est} slots each.`} onClose={onClose} size="sm"
+            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="rebalance-form" loading={busy} disabled={scouters.length === 0}>Rebalance now</Button></>}>
+            <form id="rebalance-form" onSubmit={submit} className="space-y-3 pb-2">
+                <Field label="Block size" htmlFor="blockSize" hint="Matches in a row before a scouter rotates out for a break."><TextInput id="blockSize" inputMode="numeric" value={blockSize} onChange={e => setBlockSize(e.target.value)} /></Field>
+                <Switch label="Assign automatically" checked={auto} onChange={setAuto} hint="on schedule or people changes" />
+                <p className="text-xs text-fg-subtle">Work and breaks are shared equally between the scouters who are here that day. Played or scouted matches and the cells you set by hand (lock icon) are kept.</p>
             </form>
         </Dialog>
     );

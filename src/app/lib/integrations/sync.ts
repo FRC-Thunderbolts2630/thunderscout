@@ -6,6 +6,7 @@ import { upsertExternal } from '@/app/lib/db/external';
 import { logSync } from '@/app/lib/db/sync-log';
 import * as tba from './tba';
 import * as statbotics from './statbotics';
+import { autoAssign } from '@/app/lib/assignments/auto-assign';
 
 export type SyncPart = 'event' | 'teams' | 'matches' | 'rankings' | 'oprs' | 'coprs' | 'statbotics';
 export const ALL_PARTS: SyncPart[] = ['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics'];
@@ -120,6 +121,7 @@ export async function syncEvent(eventId: number, parts: SyncPart[]): Promise<Syn
             await logSync({ kind: `sync_${part}`, eventId, status: 'error', message, startedAt });
         }
     }
+    if (parts.includes('matches')) { try { await autoAssign(eventId, 'schedule synced'); } catch (e) { console.error('auto-assign after sync failed', e); } }
     const now = new Date().toISOString();
     if (touchedTba) await updateEvent(eventId, { tbaSyncedAt: now });
     if (touchedStatbotics) await updateEvent(eventId, { statboticsSyncedAt: now });

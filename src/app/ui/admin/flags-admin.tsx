@@ -50,7 +50,7 @@ export function FlagsAdmin() {
 
     return (
         <div className="flex flex-col h-full">
-            <PageHeader title="Flagged reports" back={{ href: '/admin', label: 'Admin' }} status={<EventChip event={event} />} />
+            <PageHeader title="Flagged reports" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={event} />} />
             <PageBody>
                 <div className="max-w-4xl w-full mx-auto space-y-3">
                     {noEvent && <NoEvent />}

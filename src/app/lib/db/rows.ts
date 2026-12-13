@@ -42,9 +42,12 @@ export const rowToMatch = (r: Record<string, any>): Match => ({
 export const rowToScouter = (r: Record<string, any>): Scouter => ({
     id: r.id,
     name: r.name,
+    username: r.username,
+    role: r.role ?? 'scouter',
     active: !!r.active,
     present: !!r.present,
-    isAdmin: !!r.is_admin,
+    mustSetPin: !!r.must_set_pin,
+    lockedUntil: r.locked_until && new Date(r.locked_until) > new Date() ? r.locked_until : null,
     lastSeenAt: r.last_seen_at ?? null,
 });
 
@@ -56,6 +59,7 @@ export const rowToAssignment = (r: Record<string, any>): Assignment => ({
     station: r.station as Station,
     scouterId: r.scouter_id,
     block: r.block ?? null,
+    locked: !!r.locked,
 });
 
 export const rowToMatchReport = (r: Record<string, any>): MatchReport => ({

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { intParam, jsonError, serverError } from '@/app/lib/api-helpers';
 import { getActiveEvent, getEvent } from '@/app/lib/db/events';
 import { listAssignments } from '@/app/lib/db/assignments';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
     try {
-        await requireAdmin();
+        await requireCap('manageScouting');
         const p = new URL(request.url).searchParams.get('event') ?? 'active';
         const event = p === 'active' ? await getActiveEvent() : await getEvent(intParam(p) ?? 0);
         if (!event) return jsonError('No active event.', 404, { reason: 'no_event' });

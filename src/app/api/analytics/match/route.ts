@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authErrorResponse, requireAdmin } from '@/app/lib/auth/session';
+import { authErrorResponse, requireSession } from '@/app/lib/auth/session';
 import { jsonError, serverError } from '@/app/lib/api-helpers';
 import { getEventByKeyPrefix } from '@/app/lib/db/events';
 import { eventAnalytics } from '@/app/lib/analytics/event-analytics';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 /** `?key=<matchKey>` → the match, per-team aggregates for both alliances, prediction, pits. */
 export async function GET(request: Request) {
     try {
-        await requireAdmin();
+        await requireSession();
         const key = new URL(request.url).searchParams.get('key');
         if (!key) return jsonError('key is required', 400);
         const event = await getEventByKeyPrefix(key);
