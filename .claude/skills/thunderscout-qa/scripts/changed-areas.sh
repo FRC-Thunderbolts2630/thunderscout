@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Prints a JSON QA plan for the current change: files, areas, e2e specs/projects, screenshot targets, checklists.
+# usage: changed-areas.sh [--base <ref>] [--stdin] [--pretty]
+#   default: working tree vs HEAD (tracked changes + untracked files); --base main: vs a branch; --stdin: file list
+set -euo pipefail
+ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"
+BASE=HEAD; PRETTY=0; STDIN=0
+while [ $# -gt 0 ]; do case "$1" in
+  --base) BASE=$2; shift 2;; --stdin) STDIN=1; shift;; --pretty) PRETTY=1; shift;;
+  *) echo "usage: $0 [--base <ref>] [--stdin] [--pretty]" >&2; exit 64;; esac; done
+if [ $STDIN = 1 ]; then FILES=$(cat); else
+  FILES=$( { git diff --name-only "$BASE" -- ; git ls-files --others --exclude-standard; } | sort -u ); fi
+QA_FILES="$FILES" BASE="$BASE" PRETTY="$PRETTY" python3 - <<'PY'
+import json, os, re, sys
+files = [l.strip() for l in os.environ.get('QA_FILES', '').splitlines() if l.strip()]
+ALL = ["auth", "scout", "admin"]
+PHONE_FORM = ["phone-pregame", "phone-auto", "phone-teleop", "phone-endgame", "phone-post", "phone-review"]
+ALL_SHOTS = ["home", "scout", "matches", "teams", "team", "drive", "pit", "pitform", "admin", "event", "scouters", "assignments",
+             "coverage", "spr", "flags", "export", "uploads", "settings", "preview", "phone-home", "phone-login"] + PHONE_FORM
+ADMIN_PAGES = ["event", "scouters", "assignments", "coverage", "spr", "flags", "export"]
+# (regex, area, specs, shots) — first match wins; None = refined below
+RULES = [
+ (r'^src/game/', 'game', ['scout', 'admin'], ['scout', 'teams', 'team', 'export', 'pitform'] + PHONE_FORM),
+ (r'^src/app/lib/offline/|^src/app/sw\.ts$|^src/app/\(app\)/uploads/', 'offline', ['scout'], ['uploads', 'phone-home', 'phone-review']),
+ (r'^src/app/lib/qr/|^src/app/ui/scout/qr-handoff\.tsx$|^src/app/ui/admin/scan-admin\.tsx$|^src/app/\(app\)/admin/scan/', 'qr', ['scout'], ['uploads', 'phone-review']),
+ (r'^src/app/lib/analytics/|^src/app/lib/hooks/use-event-analytics\.ts$', 'analytics', ['admin'], ['teams', 'team', 'preview', 'drive', 'spr', 'coverage']),
+ (r'^src/app/lib/assignments/', 'assignments', ['admin'], ['assignments', 'coverage', 'home']),
+ (r'^src/app/lib/auth/|^src/middleware\.ts$|^src/app/\(auth\)/|^src/app/ui/shell/(unlock-dialog|require-role)\.tsx$|^src/app/lib/routes\.ts$', 'auth', ['auth'], ['phone-login', 'settings', 'admin']),
+ (r'^src/app/api/', 'api', None, None),
+ (r'^src/app/ui/primitives/|^src/app/globals\.css$|^tailwind\.config\.ts$|^src/app/ui/fonts\.ts$', 'primitives', ALL, ALL_SHOTS),
+ (r'^src/app/ui/form/', 'form', ['scout'], PHONE_FORM + ['pitform']),
+ (r'^src/app/ui/scout/|^src/app/\(app\)/scout/', 'scout', ['scout'], ['scout', 'phone-home', 'uploads'] + PHONE_FORM),
+ (r'^src/app/ui/pit/|^src/app/\(app\)/pit/', 'pit', [], ['pit', 'pitform']),
+ (r'^src/app/ui/analytics/|^src/app/ui/table/|^src/app/\(app\)/(teams|matches|drive-team|compare)/', 'analytics-ui', ['admin'], ['teams', 'team', 'matches', 'preview', 'drive']),
+ (r'^src/app/ui/admin/|^src/app/\(app\)/admin/', 'admin-ui', ['admin'], None),
+ (r'^src/app/ui/shell/|^src/app/\(app\)/layout\.tsx$|^src/app/layout\.tsx$|^src/app/providers\.tsx$', 'shell', ALL, ['home', 'phone-home', 'settings', 'admin', 'scout']),
+ (r'^src/app/\(app\)/page\.tsx$', 'pages', ['auth'], ['home', 'phone-home']),
+ (r'^src/app/\(app\)/settings/', 'pages', ['auth'], ['settings']),
+ (r'^src/app/\(app\)/', 'pages', ['auth'], ['home']),
+ (r'^src/app/lib/', 'lib', ALL, None),
+ (r'^e2e/tools/', 'e2e-tools', [], []),
+ (r'^e2e/(auth|scout|admin)\.spec\.ts$', 'e2e', None, []),
+ (r'^e2e/', 'e2e', ALL, []),
+ (r'^supabase/migrations/', 'migrations', ALL, []),
+ (r'^(package\.json|pnpm-lock\.yaml|tsconfig\.json|next\.config\.mjs|postcss\.config\.mjs|playwright\.config\.ts|vercel\.json)$', 'config', ALL, []),
+ (r'^(vitest\.config\.ts|\.eslintrc\.json|\.env\.example)$', 'config', [], []),
+ (r'^(docs/|README\.md$|CLAUDE\.md$|\.claude/|skills-lock\.json$)', 'docs', [], []),
+]
+API_SPECS = {'auth': ['auth'], 'admin': ['admin', 'auth'], 'export': ['admin'], 'analytics': ['admin'], 'reports': ['scout'],
+             'events': ['scout'], 'scouters': ['auth'], 'pit': [], 'photos': [], 'cron': [], 'health': []}
+API_SHOTS = {'export': ['export'], 'analytics': ['teams', 'team', 'preview'], 'admin/events': ['event'], 'admin/scouters': ['scouters'],
+             'admin/assignments': ['assignments'], 'admin/coverage': ['coverage'], 'admin/spr': ['spr'], 'admin/reports': ['flags'],
+             'admin/settings': ['scouters', 'settings'], 'admin/sync': ['event'], 'reports': ['scout', 'uploads'], 'events': ['home', 'scout'],
+             'pit': ['pit', 'pitform'], 'photos': ['pitform'], 'scouters': ['phone-login'], 'auth': ['phone-login']}
+LIB_SHOTS = {'db/reports': ['scout', 'uploads', 'flags'], 'db/events': ['event', 'matches'], 'db/matches': ['event', 'matches'],
+             'db/scouters': ['scouters'], 'db/assignments': ['assignments'], 'export': ['export'], 'integrations': ['event'], 'demo': ['event']}
+NOTES = {'pit': 'no e2e spec covers pit scouting: check the pit/pitform screenshots and exercise /pit/2630 by hand',
+         'qr': 'no e2e spec covers QR handoff: check /admin/scan by hand',
+         'e2e-tools': 'the screenshot tool changed: run it once and confirm it still captures every page',
+         'migrations': 'migration changed: run `npx supabase db reset` (local stack) before e2e'}
+
+areas, specs, shots, checks, unmapped, notes, api_routes, per_file = [], set(), set(), set(), [], set(), [], {}
+def add(area, sp, sh):
+    if area not in areas: areas.append(area)
+    specs.update(sp or []); shots.update(sh or [])
+for f in files:
+    hit = next(((rx, a, sp, sh) for rx, a, sp, sh in RULES if re.search(rx, f)), None)
+    if not hit:
+        unmapped.append(f); per_file[f] = 'other'; continue
+    rx, area, sp, sh = hit
+    if area == 'api':
+        m = re.match(r'^src/app/api/(.+?)/(route|schema)\.ts$', f) or re.match(r'^src/app/api/(.+)$', f)
+        seg = m.group(1); top = seg.split('/')[0]; area = f'api:{seg}'; api_routes.append(seg)
+        sp = API_SPECS.get(top, ALL); sh = next((v for k, v in API_SHOTS.items() if seg == k or seg.startswith(k + '/')), [])
+        if not sp: notes.add(f'{f}: no e2e exercises this route; call it with curl or add a spec')
+    elif area == 'admin-ui' and sh is None:
+        page = next((p for p in ADMIN_PAGES if f'/{p}-admin.tsx' in f or f'/admin/{p}/' in f), None)
+        sh = [page] if page else (['admin'] if f.endswith('admin/page.tsx') else ['admin'] + ADMIN_PAGES)
+    elif area == 'lib':
+        sh = next((v for k, v in LIB_SHOTS.items() if f'lib/{k}' in f), ['home'])
+    elif area == 'e2e' and sp is None:
+        sp = [re.search(r'(auth|scout|admin)\.spec', f).group(1)]
+    per_file[f] = area; add(area, sp, sh)
+    if area in NOTES: notes.add(NOTES[area])
+    if re.search(r'^src/app/(ui|\(app\)|\(auth\))/.*\.tsx$|^src/app/globals\.css$|^tailwind\.config\.ts$', f): checks.add('design')
+    if re.search(r'^(src/|e2e/|supabase/migrations/)', f) or area == 'config': checks.add('architecture')
+spec_list = [s for s in ALL if s in specs]
+projects = (['desktop'] + (['phone'] if 'scout' in specs else [])) if spec_list else []
+lock = 'flock "$(git rev-parse --git-dir)/e2e.lock"'
+e2e_cmd = (f'{lock} pnpm exec playwright test ' + ' '.join(f'e2e/{s}.spec.ts' for s in spec_list) + ' ' + ' '.join(f'--project={p}' for p in projects)) if spec_list else None
+shot_list = [s for s in ALL_SHOTS if s in shots]
+shot_cmd = (f'{lock} env SHOTS=1 SHOT_ONLY={",".join(shot_list)} SHOT_DIR="$SHOT_DIR" pnpm exec playwright test e2e/tools/screenshots.spec.ts --project=desktop') if shot_list else None
+plan = {
+  'base': os.environ.get('BASE', 'HEAD'), 'files': files, 'file_areas': per_file, 'areas': areas, 'api_routes': api_routes,
+  'gate': ['lint', 'typecheck', 'unit'],
+  'e2e': {'specs': [f'e2e/{s}.spec.ts' for s in spec_list], 'projects': projects, 'command': e2e_cmd},
+  'screenshots': {'targets': shot_list, 'command': shot_cmd},
+  'checklists': 'both' if checks == {'design', 'architecture'} else (next(iter(checks)) if checks else 'none'),
+  'unmapped': unmapped, 'notes': sorted(notes),
+}
+print(json.dumps(plan, indent=2 if os.environ.get('PRETTY') == '1' else None))
+PY

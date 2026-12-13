@@ -150,6 +150,8 @@ export type GameConfig<A extends Answers = Answers, D extends Derived = Derived>
     /** Official alliance points comparable to the sum of predictionMetric over the 3 robots (e.g. total - fouls). */
     officialScore: (breakdown: Record<string, unknown>) => number | null;
     exportColumns: readonly ExportColumn[];
+    /** Optional extra columns a picklist tool can ingest as plain metrics (`?extended=1`). */
+    extendedExportColumns?: readonly ExportColumn[];
     external: ExternalKeyMap;
     softFlags: (answers: A, derived: D, ctx: SoftFlagContext) => string[];
     matchSeconds: { auto: number; teleop: number };

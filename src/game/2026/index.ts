@@ -4,7 +4,7 @@ import { pitForm } from './pit-form';
 import { answersSchema, defaultAnswers, defaultPit, pitSchema, type MatchAnswers } from './schema';
 import { computeDerived, type Derived2026 } from './derived';
 import { metrics, rpTargets, summaryCards } from './metrics';
-import { exportColumns } from './export';
+import { exportColumns, extendedColumns } from './export';
 import { external } from './external';
 import { simulate } from './simulate';
 import { AUTO_SECONDS, TELEOP_SECONDS } from './scoring';
@@ -33,6 +33,7 @@ export const game2026: GameConfig<MatchAnswers, Derived2026> = {
         return total - (Number.isFinite(fouls) ? fouls : 0);
     },
     exportColumns,
+    extendedExportColumns: extendedColumns,
     external,
     softFlags: (a, d, ctx) => {
         const flags: string[] = [];

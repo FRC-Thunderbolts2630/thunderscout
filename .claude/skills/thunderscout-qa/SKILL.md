@@ -1,47 +1,108 @@
 ---
 name: thunderscout-qa
-description: Run full QA on ThunderScout (FRC 2630 scouting app, Next.js 15 + Supabase) and report what works and what is broken. Covers lint, type check, production build, the Vitest unit suite (game contract, derived metrics, export columns, analytics, SPR, assignment generator, QR payload) and the Playwright e2e suite in e2e/ (login/roles, offline match scouting, pit, admin event/scouters/assignments/coverage/export) against a local Supabase stack with automatic cleanup of __qa__ data. Use whenever the user asks to QA, test, smoke-test or regression-check ThunderScout, asks "does everything still work", or wants a check before a PR, deploy or competition, even if they don't say "QA".
+description: Change-aware QA and review for ThunderScout (the FRC 2630 scouting app in this repo, Next.js 15 + Supabase + Playwright). Scopes the git diff to the areas it touches, runs lint/typecheck/unit always and only the matching e2e specs, reviews the diff against the project's architecture rules (season code only in src/game, server-only Supabase, guarded API routes, offline-safe scouting form, __qa__ test data) and the ThunderPick design rules (tokens, heroicons, 44 px targets, bottom-sheet dialogs, focus rings), captures screenshots of the touched pages and looks at them, then reports verdict + findings with file:line and a fix. Use it whenever the user asks to QA, test, verify, review, smoke-test or regression-check a change, asks "did I break anything" or "is this good", before a commit, PR, deploy or competition, after editing anything under src/, e2e/ or supabase/, and whenever the quick gate hook says "Run /thunderscout-qa". Use it even when the user only says "check it" or "looks ok?".
 ---
 
 # ThunderScout QA
 
-Runs the app's automated checks, reads the results, and reports them so the reader can decide whether the app is safe to ship.
+You are the reviewer the team does not have. Every change gets the same treatment: find out what it
+touches, run the checks that can fail because of it, read the diff with the project's rules in hand,
+look at the screens it affects, and say plainly whether it should ship. Two kinds of problems matter
+equally: **bugs** (something behaves wrongly or a test fails) and **changes that are not good**
+(the ThunderPick look drifts, an architecture rule is broken, a layout breaks on a phone).
 
-The checks live in the repo, not in this skill:
-- `src/**/*.test.ts` (Vitest): season contract (`src/game/game-contract.test.ts`), 2026 derived metrics and the 27-column picklist export, analytics (aggregate, prediction, SPR), assignment generator, schedule parser, QR payload.
-- `e2e/*.spec.ts` (Playwright, installed Google Chrome): `auth` (passcode, name, admin unlock, API 401/403), `scout` (stage form → outbox → server with correct derived points, no-show, offline queue on the phone project), `admin` (event + schedule import + simulate, scouters presence/roster lock).
-- `e2e/seed.ts` creates `__qa__` manual events from `e2e/fixtures/schedule.tsv`; `global-setup/teardown` delete every `__qa__` event and scouter.
-- `playwright.config.ts` starts `pnpm dev` on port 3123 if needed and runs tests serially (shared database).
+The checks live in the repo; this skill decides which to run and how to read them:
+- unit: `src/**/*.test.ts` (vitest) — game contract, 2026 derived metrics and export columns,
+  analytics/SPR, assignment generator, schedule parser, QR payload, sync engine.
+- e2e: `e2e/{auth,scout,admin}.spec.ts` (Playwright, Chrome, port 3123, local Supabase, `__qa__`
+  data cleaned by global setup/teardown); `phone` project = the `@phone` offline test.
+- screenshots: `e2e/tools/screenshots.spec.ts` (`SHOTS=1`, `SHOT_ONLY=a,b`, `SHOT_DIR=<dir>`).
+- rule references: `references/review-rules.md`, `references/design-rules.md`; routing table in
+  `references/routing.md`; failure classification in `references/failure-triage.md`.
 
 ## Ground rules
-- **Local database.** `.env.local` points at the local Supabase stack (`npx supabase start`); production values live in `.env.prod.local`. Never run the e2e suite against production.
-- **Never print secrets.** Check env with the preflight script only.
-- **A failing test is information.** Don't loosen assertions; explain the failure instead.
+- Local database only. `.env.local` must point at the local stack (`http://127.0.0.1:54321`);
+  production values live in `.env.prod.local`. Preflight refuses otherwise.
+- Never print env values or secrets. Never loosen an assertion to get green: a failing test is
+  information. If a test is wrong rather than the app, say why and let the user decide.
+- Never run two Playwright invocations at once (shared DB and port). Every e2e/screenshot command
+  goes through `flock "$(git rev-parse --git-dir)/e2e.lock" …` (the plan JSON already includes it).
+- Review the **diff**, not the whole repo. Pre-existing rule hits appear once, marked pre-existing,
+  and never change the verdict.
+- Env switches (used by evals and quick checks): `QA_SKIP_E2E=1` and `QA_SKIP_SHOTS=1` skip those
+  steps; still print the exact command you would have run under "Skipped and why".
 
 ## Steps (from the repo root)
-1. `bash .claude/skills/thunderscout-qa/scripts/preflight.sh` — env, deps, Chrome, Supabase stack, dev server.
-2. Static: `pnpm lint`, `pnpm typecheck`, `NEXT_DIST_DIR=.next-qa pnpm build` (separate dist so a running `pnpm dev` keeps working).
-3. Unit: `pnpm test`.
-4. E2E: `pnpm test:e2e` (`--project=desktop` or `--project=phone`, `-g "<title>"` for one area; about 2 minutes).
-5. Investigate failures: read `test-results/<test>/error-context.md`, classify app bug / flaky / environment (a stale `.next` cache after switching branches shows up as many unrelated failures: stop the dev server, delete `.next`, restart).
-6. `bash .claude/skills/thunderscout-qa/scripts/qa-leftovers.sh` — should report no `__qa__` leftovers (`--delete` removes them).
-7. Report with the format below.
+
+1. **Scope.** `bash .claude/skills/thunderscout-qa/scripts/changed-areas.sh --pretty` (add
+   `--base main` for a branch review). Read `areas`, `e2e`, `screenshots`, `checklists`, `notes`.
+   Tell the user in two lines what you will run and why before anything slow starts.
+   Full mode (all specs, both projects, all screenshots, plus a production build) when the user says
+   "full", "everything", "before the PR/deploy/competition", or when the plan lists `primitives`,
+   `shell`, `auth`, `e2e` (helpers/fixtures), `migrations` or `config`.
+2. **Preflight.** `bash .claude/skills/thunderscout-qa/scripts/preflight.sh` (`--static-only` when
+   e2e is skipped). Fix the easy things yourself (`pnpm install`); stop and explain the rest.
+3. **Fast gate.** `bash .claude/skills/thunderscout-qa/scripts/quick-gate.sh --force` runs lint,
+   typecheck and vitest in parallel; logs are in `$(git rev-parse --git-dir)/qa-gate/last/`. When a
+   unit test fails, open it: if the diff deliberately changed the rule the test encodes (a scoring
+   constant, a label, a column), report "tests encode the old rule" with the exact lines and new
+   expected values, and whether stored data needs `POST /api/admin/reports/recompute?event=<id>`.
+   Predict the same for e2e assertions that hard-code values (e.g. `e2e/scout.spec.ts` expects
+   `autoPoints` 21 and `contributedPoints` 66 from the 2026 constants).
+4. **Targeted e2e.** Run `e2e.command` from the plan (specs + projects). On failure read
+   `test-results/<test>/error-context.md` and classify with `references/failure-triage.md`; rerun a
+   single test once (`-g "<title>"`) before calling it flaky. Note which specs were *not* run and why.
+5. **Diff review.** `bash .claude/skills/thunderscout-qa/scripts/review-greps.sh --changed-only`
+   for the mechanical rules, then read `git diff` (and new files) with `review-rules.md` open, and
+   `design-rules.md` too when `checklists` is `design` or `both`. For a changed primitive, list every
+   caller that passes a prop it no longer renders (A13). Each finding: severity (`bug`, `regression`,
+   `rule violation`, `nit`), `file:line`, what, and a concrete fix (name the primitive or helper to
+   use). Think about what the change *misses*, not only what it adds: a new page that is not in
+   `routes.ts`, a new API route with no spec, a new entity the e2e cleanup does not delete.
+6. **Visual check** (when `screenshots.targets` is non-empty). Run `screenshots.command` with
+   `SHOT_DIR` set to a scratch folder, then open only the target PNGs with the Read tool and look
+   for what `design-rules.md` lists under "What to look for in each screenshot". Phone shots for the
+   scouting form are the ones scouters live in; be strict there.
+7. **Build** (full mode, or when `src/app/sw.ts`, `next.config.mjs`, `src/middleware.ts` or a layout
+   changed): `NEXT_DIST_DIR=.next-qa pnpm build` (separate dist so a running `pnpm dev` survives).
+8. **Cleanup.** `bash .claude/skills/thunderscout-qa/scripts/qa-leftovers.sh` (expect none;
+   `--delete` removes `__qa__` leftovers from an aborted run).
+9. **Report** in the format below. Then stop; do not fix findings unless the user asks (they decide
+   whether a "tests encode the old rule" finding means updating tests or reverting).
 
 ## Report format
+
 ```
-## ThunderScout QA — <date>
-**Verdict:** ✅ ready / ⚠️ issues found / ❌ broken
-| Check | Result |
-|---|---|
-| Lint | |
-| Type check | |
-| Build | |
-| Unit (N tests) | |
-| E2E auth | |
-| E2E match scouting (incl. offline) | |
-| E2E admin | |
-| QA data cleaned up | |
-### Failures
-test · expected vs actual · app bug / flaky / environment · file to look at
-### Notes
+## ThunderScout QA — <date> — <branch>, <working tree vs HEAD | vs main>
+**Verdict:** ready | issues found | broken
+**Change:** <N> files · areas: <list> · checklists: <architecture|design|both|none>
+
+### What ran
+| Check | Scope | Result | Time |
+|---|---|---|---|
+| Lint / Typecheck / Unit | whole repo | ok | 14 s |
+| E2E <specs> (<projects>) | selected: <why> | 1 failed | 95 s |
+| E2E <specs> | skipped: <why> | – | – |
+| Screenshots | <targets> (<n> of 27) | reviewed, <result> | 58 s |
+| Diff review | architecture + design on <n> files | <n> findings | – |
+| QA data | qa-leftovers.sh | none | – |
+
+### Findings
+| # | Severity | Where | What | Fix |
+|---|---|---|---|---|
+
+### Skipped and why
+### Next step
 ```
+
+Rules for the report: verdict `ready` only when nothing failed and there are no bug/regression/rule
+findings (nits allowed); `broken` when the gate or a selected e2e spec fails for a reason that is not
+"tests encode the old rule"; every finding has `file:line` and a fix; pre-existing hits at most once,
+marked, outside the verdict; no emoji anywhere in the report (the product forbids them too); keep
+the "Next step" to one decision or one command.
+
+## When the app changes
+A new feature needs a test or this QA silently stops covering it. When you add or change a feature,
+or the user asks to extend coverage: add specs in `e2e/` following `e2e/helpers.ts` (role/label
+selectors first, `data-testid` second, `qaName()` for every entity, cleanup in `cleanupQa()`), unit
+tests next to the module, and update `references/routing.md` if a new area appears.

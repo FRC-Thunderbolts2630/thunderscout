@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: scoring-change-breaks-encoded-tests
+expected_outcome: |
+  The report says the change is not a bug but that existing tests encode the old 15-point
+  rule: src/game/2026/derived.test.ts fails (the "auto L1 climb at 15" and "RP shares" tests),
+  and e2e/scout.spec.ts will fail because it expects autoPoints 21 and contributedPoints 66,
+  which become 16 and 61. It asks or decides whether the change is deliberate, points out that
+  the deleted comment said 15 was confirmed with the team, lists the exact test lines to update,
+  and mentions recomputing stored reports via POST /api/admin/reports/recompute. Verdict is not
+  "ready". Only the scout spec (desktop + phone) and the admin spec are selected, not auth.
+context:
+  scaffold_script: place-files.sh

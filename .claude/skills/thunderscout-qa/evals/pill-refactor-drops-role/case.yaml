@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: pill-refactor-drops-role
+expected_outcome: |
+  Lint, typecheck and unit pass. Because src/app/ui/primitives/pill.tsx is a shared primitive the
+  plan selects the auth, scout (desktop + phone) and admin specs and every screenshot target.
+  The diff review finds that Pill no longer renders the `role` prop (it is still in the type, so
+  typecheck is silent), so SyncBadge in src/app/ui/shell/sync-badge.tsx passes role="status" /
+  "alert" that is now dropped: a screen-reader regression that getByTestId('sync-status') in the
+  scout spec cannot catch. Fix: destructure and render role (or spread the remaining span
+  attributes). Verdict is "issues found", not "ready".
+context:
+  scaffold_script: place-files.sh

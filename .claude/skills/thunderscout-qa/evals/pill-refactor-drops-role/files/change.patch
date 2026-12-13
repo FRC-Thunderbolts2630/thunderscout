@@ -1,0 +1,34 @@
+diff --git a/src/app/ui/primitives/pill.tsx b/src/app/ui/primitives/pill.tsx
+index acfd625..ca32a04 100644
+--- a/src/app/ui/primitives/pill.tsx
++++ b/src/app/ui/primitives/pill.tsx
+@@ -12,9 +12,12 @@ const tones: Record<PillTone, string> = {
+     subtle: 'text-fg-subtle',
+ };
+ 
++const sizes = { sm: 'h-6 px-2 text-[11px]', md: 'h-7 px-2.5 text-xs' } as const;
++
+ /** Small status pill (ThunderPick's SaveIndicator / count chip style). */
+-export function Pill({ tone = 'muted', dot, icon: Icon, children, className, title, testId, role }: {
++export function Pill({ tone = 'muted', size = 'md', dot, icon: Icon, children, className, title, testId }: {
+     tone?: PillTone;
++    size?: keyof typeof sizes;
+     dot?: boolean;
+     icon?: React.ComponentType<{ className?: string }>;
+     children: React.ReactNode;
+@@ -24,7 +27,7 @@ export function Pill({ tone = 'muted', dot, icon: Icon, children, className, tit
+     role?: string;
+ }) {
+     return (
+-        <span role={role} data-testid={testId} title={title} className={clsx('inline-flex items-center gap-1.5 shrink-0 h-7 rounded-full px-2.5 text-xs font-medium whitespace-nowrap', tones[tone], className)}>
++        <span data-testid={testId} title={title} className={clsx('inline-flex items-center gap-1.5 shrink-0 rounded-full font-medium whitespace-nowrap', sizes[size], tones[tone], className)}>
+             {dot && <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />}
+             {Icon && <Icon className="w-3.5 h-3.5" aria-hidden="true" />}
+             {children}
+@@ -34,5 +37,5 @@ export function Pill({ tone = 'muted', dot, icon: Icon, children, className, tit
+ 
+ /** Tiny label pill used inside tables/cards. */
+ export function Tag({ tone = 'muted', children, className }: { tone?: PillTone; children: React.ReactNode; className?: string }) {
+-    return <span className={clsx('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold', tones[tone], className)}>{children}</span>;
++    return <span className={clsx('inline-flex items-center rounded-full font-semibold', sizes.sm, tones[tone], className)}>{children}</span>;
+ }
