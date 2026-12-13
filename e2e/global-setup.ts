@@ -1,6 +1,6 @@
 import { request } from '@playwright/test';
 import config from '../playwright.config';
-import { cleanupQa } from './helpers';
+import { cleanupQa, rememberActiveEvent } from './helpers';
 
 // Start from a clean slate even if a previous run was aborted.
 export default async function globalSetup() {
@@ -10,6 +10,7 @@ export default async function globalSetup() {
         const health = await ctx.get('/api/health');
         if (!health.ok()) return;
         await cleanupQa(ctx);
+        await rememberActiveEvent(ctx);
     } catch (e) {
         console.warn('[qa setup] cleanup skipped:', (e as Error).message);
     } finally {

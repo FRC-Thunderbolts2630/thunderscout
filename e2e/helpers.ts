@@ -82,3 +82,21 @@ export async function cleanupQa(request: APIRequestContext) {
         }
     }
 }
+
+const ACTIVE_FILE = path.join(__dirname, '..', 'test-results', '.active-event.json');
+
+/** Remember which event was active before the suite, so teardown can put it back. */
+export async function rememberActiveEvent(request: APIRequestContext) {
+    const res = await request.get('/api/admin/events');
+    if (!res.ok()) return;
+    const { activeEventId } = await res.json();
+    fs.mkdirSync(path.dirname(ACTIVE_FILE), { recursive: true });
+    fs.writeFileSync(ACTIVE_FILE, JSON.stringify({ activeEventId }));
+}
+
+export async function restoreActiveEvent(request: APIRequestContext) {
+    try {
+        const { activeEventId } = JSON.parse(fs.readFileSync(ACTIVE_FILE, 'utf8'));
+        if (activeEventId) await request.put(`/api/admin/events/${activeEventId}`, { data: { setActive: true } });
+    } catch { /* nothing remembered */ }
+}
