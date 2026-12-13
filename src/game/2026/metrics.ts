@@ -7,6 +7,7 @@ export const metrics: readonly Metric[] = [
     { key: 'autoPoints', label: 'Auto points', group: 'auto', agg: 'mean', format: 'num' },
     { key: 'autoClimbSuccess', label: 'Auto climb', group: 'auto', agg: 'rate', format: 'pct', defaultColumn: true },
     { key: 'teleopFuelOnly', label: 'Teleop fuel', group: 'teleop', agg: 'mean', format: 'num', defaultColumn: true },
+    { key: 'teleopPoints', label: 'Teleop points', group: 'teleop', agg: 'mean', format: 'num' },
     { key: 'deliveredFuel', label: 'Delivery fuel', group: 'teleop', agg: 'mean', format: 'num', defaultColumn: true },
     { key: 'fuelPerMinute', label: 'Fuel / min', group: 'teleop', agg: 'mean', format: 'num' },
     { key: 'endgamePoints', label: 'Climb points', group: 'endgame', agg: 'mean', format: 'num', defaultColumn: true },

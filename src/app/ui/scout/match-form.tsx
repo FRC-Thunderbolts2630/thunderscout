@@ -289,7 +289,7 @@ function Review({ game, answers, missing, requiredLabel, noShow, onJump, onClear
                 <div className="grid grid-cols-3 gap-2">
                     {game.summaryCards.slice(0, 3).map(c => (
                         <div key={c.key} className="rounded-2xl border border-line/[0.08] bg-surface px-3 py-2.5">
-                            <div className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted truncate">{game.metrics.find(m => m.key === c.metric)?.label ?? c.metric}</div>
+                            <div className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted truncate">{game.metrics.find(m => m.key === c.metric)?.shortLabel ?? game.metrics.find(m => m.key === c.metric)?.label ?? c.metric}</div>
                             <div className="font-display text-2xl font-extrabold tabular-nums">{derived[c.metric] ?? 0}</div>
                         </div>
                     ))}

@@ -80,11 +80,11 @@ export function HeatTable<Row>({ columns, rows, rowKey, heatmap = true, compact,
                             return (
                                 <th key={c.key} scope="col" role="columnheader" aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                                     style={{ minWidth: c.width ?? (i === 0 ? 96 : 84) }}
-                                    className={clsx('px-2 sm:px-3 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-fg-muted border-b border-line/10 bg-surface-2 whitespace-nowrap',
+                                    className={clsx('px-2 sm:px-3 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-fg-muted border-b border-line/10 bg-surface-2 align-middle',
                                         (c.align ?? (i === 0 ? 'left' : 'right')) === 'right' ? 'text-right' : 'text-left',
                                         i === 0 && stickyFirst && 'sticky left-0 z-30 shadow-[1px_0_0_0_rgb(255_255_255/0.06)]')}>
-                                    <button type="button" onClick={() => toggleSort(c)} className={clsx('focus-ring inline-flex items-center gap-1 rounded-md px-1 -mx-1 h-8 max-w-full cursor-pointer hover:text-fg', active && 'text-fg')}>
-                                        <span className="truncate">{c.label}</span>
+                                    <button type="button" onClick={() => toggleSort(c)} className={clsx('focus-ring inline-flex items-center gap-1 rounded-md px-1 -mx-1 min-h-8 py-1 max-w-full cursor-pointer hover:text-fg', active && 'text-fg', (c.align ?? (i === 0 ? 'left' : 'right')) === 'right' ? 'text-right justify-end' : 'text-left')}>
+                                        <span className="whitespace-normal leading-tight line-clamp-2">{c.label}</span>
                                         {active && (sort!.dir === 'asc' ? <ChevronUpIcon className="w-3.5 h-3.5 shrink-0" /> : <ChevronDownIcon className="w-3.5 h-3.5 shrink-0" />)}
                                     </button>
                                 </th>
