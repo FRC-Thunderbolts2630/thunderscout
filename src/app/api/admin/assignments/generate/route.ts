@@ -27,7 +27,11 @@ export async function POST(request: Request) {
         if (pool.length === 0) return jsonError('No present scouters to assign. Mark scouters present first.', 400, { reason: 'no_scouters' });
         const scoutedCounts = new Map<number, number>();
         const locked = new Set<number>();
-        for (const r of reports.data ?? []) { scoutedCounts.set(r.scouter_id, (scoutedCounts.get(r.scouter_id) ?? 0) + 1); if (r.match_id) locked.add(r.match_id); }
+        const hidden = new Set(event.isDemo && event.demoNowOrdinal !== null ? matches.filter(m => m.ordinal > event.demoNowOrdinal!).map(m => m.id) : []);
+        for (const r of reports.data ?? []) {
+            if (r.match_id && hidden.has(r.match_id)) continue; // demo: "future" simulated reports don't count
+            scoutedCounts.set(r.scouter_id, (scoutedCounts.get(r.scouter_id) ?? 0) + 1); if (r.match_id) locked.add(r.match_id);
+        }
         const result = generateAssignments(matches, { ...data, scouterIds: pool, scoutedCounts, lockedMatchIds: locked });
         const targetMatchIds = [...new Set(result.assignments.map(a => a.matchId))];
         await deleteAssignments(event.id, targetMatchIds);

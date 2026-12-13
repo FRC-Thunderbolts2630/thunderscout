@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { PlusIcon, UserGroupIcon, ArchiveBoxIcon, ArrowUturnLeftIcon, LockClosedIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, UserGroupIcon, ArchiveBoxIcon, ArrowUturnLeftIcon, LockClosedIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
+import { useBundle } from '@/app/lib/offline/use-bundle';
+import { shiftPlan } from '@/app/lib/shift-plan';
+import { ShiftTimeline } from '@/app/ui/scout/shift-timeline';
+import { displayName } from '@/app/ui/game/game-bits';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
 import { Field, TextInput } from '@/app/ui/primitives/field';
@@ -24,6 +28,9 @@ export function ScoutersAdmin() {
     const [settings, setSettings] = useState<{ roster_locked?: boolean } | null>(null);
     const [add, setAdd] = useState(false);
     const [showArchived, setShowArchived] = useState(false);
+    const [schedule, setSchedule] = useState<Row | null>(null);
+    const { bundle } = useBundle();
+    const assignedCount = (id: number) => bundle?.assignments.filter(a => a.scouterId === id).length ?? 0;
 
     const load = useCallback(async () => {
         const [s, st] = await Promise.all([api<{ scouters: Row[] }>('/api/admin/scouters'), api<{ settings: { roster_locked?: boolean } }>('/api/admin/settings')]);
@@ -67,11 +74,11 @@ export function ScoutersAdmin() {
                     )}
                     {rows && visible.length > 0 && (
                         <Card className="overflow-hidden divide-y divide-line/[0.06]" as="section">
-                            <div className="hidden sm:grid grid-cols-[1fr_90px_90px_80px_120px] gap-2 px-4 h-10 items-center text-[11px] uppercase tracking-wider font-semibold text-fg-muted">
-                                <span>Name</span><span>Present</span><span>Admin</span><span className="text-right">Reports</span><span className="text-right">Last seen</span>
+                            <div className="hidden sm:grid grid-cols-[1fr_90px_90px_80px_120px_56px] gap-2 px-4 h-10 items-center text-[11px] uppercase tracking-wider font-semibold text-fg-muted">
+                                <span>Name</span><span>Present</span><span>Admin</span><span className="text-right">Reports</span><span className="text-right">Last seen</span><span className="text-right">Slots</span>
                             </div>
                             {visible.map(s => (
-                                <div key={s.id} data-testid="scouter-row" data-scouter={s.name} className={clsx('grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_90px_90px_80px_120px] gap-2 px-4 py-2 sm:h-12 items-center', !s.active && 'opacity-60')}>
+                                <div key={s.id} data-testid="scouter-row" data-scouter={s.name} className={clsx('grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_90px_90px_80px_120px_56px] gap-2 px-4 py-2 sm:h-12 items-center', !s.active && 'opacity-60')}>
                                     <div className="min-w-0 flex items-center gap-2">
                                         <span className="font-medium truncate">{s.name}</span>
                                         {!s.active && <Tag tone="muted">archived</Tag>}
@@ -84,11 +91,15 @@ export function ScoutersAdmin() {
                                         <span className="hidden sm:flex items-center justify-end gap-1 text-xs text-fg-subtle">
                                             {fmtRelative(s.lastSeenAt)}
                                         </span>
+                                        <button type="button" onClick={() => setSchedule(s)} aria-label={`Schedule for ${s.name}`} title="Schedule and breaks"
+                                            className="focus-ring inline-flex items-center gap-1 h-8 px-2 rounded-lg text-xs text-fg-muted hover:text-fg hover:bg-surface-3">
+                                            <CalendarDaysIcon className="w-4 h-4" aria-hidden="true" /><span className="tabular-nums">{assignedCount(s.id)}</span>
+                                        </button>
                                         <Button size="sm" variant="ghost" className="sm:hidden" onClick={() => patch(s, { active: !s.active })} aria-label={s.active ? `Archive ${s.name}` : `Restore ${s.name}`}>
                                             {s.active ? <ArchiveBoxIcon className="w-4 h-4" /> : <ArrowUturnLeftIcon className="w-4 h-4" />}
                                         </Button>
                                     </div>
-                                    <div className="hidden sm:flex col-span-5 -mt-1 justify-end">
+                                    <div className="hidden sm:flex col-span-6 -mt-1 justify-end">
                                         <button type="button" onClick={() => patch(s, { active: !s.active })} className="focus-ring text-[11px] text-fg-subtle hover:text-fg rounded-md">{s.active ? 'Archive' : 'Restore'}</button>
                                     </div>
                                 </div>
@@ -97,6 +108,14 @@ export function ScoutersAdmin() {
                     )}
                 </div>
             </PageBody>
+            {schedule && bundle && (() => {
+                const plan = shiftPlan(bundle, schedule.id);
+                return (
+                    <Dialog title={`${displayName(schedule.name)}'s shift`} description={`${plan.upcoming} upcoming match${plan.upcoming === 1 ? '' : 'es'} · ${plan.doneOrMissed} already played`} onClose={() => setSchedule(null)} size="md">
+                        <div className="pb-3">{plan.segments.length ? <ShiftTimeline segments={plan.segments} timezone={bundle.event.timezone} readOnly /> : <p className="text-sm text-fg-muted">No upcoming assignments. Generate them on the Assignments page.</p>}</div>
+                    </Dialog>
+                );
+            })()}
             {add && <AddScouterDialog onClose={() => setAdd(false)} onAdded={() => { setAdd(false); load(); }} />}
         </div>
     );

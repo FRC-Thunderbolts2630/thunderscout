@@ -16,7 +16,7 @@ test('capture screens', async ({ page, request, browser }) => {
     const shots: [string, string][] = [
         ['home', '/'], ['scout', '/scout'], ['matches', '/matches'], ['teams', '/teams'], ['team', '/teams/2630'], ['drive', '/drive-team'],
         ['pit', '/pit'], ['pitform', '/pit/2630'], ['admin', '/admin'], ['event', '/admin/event'], ['scouters', '/admin/scouters'],
-        ['assignments', '/admin/assignments'], ['coverage', '/admin/coverage'], ['spr', '/admin/spr'], ['flags', '/admin/flags'], ['export', '/admin/export'], ['uploads', '/uploads'], ['settings', '/settings'],
+        ['assignments', '/admin/assignments'], ['coverage', '/admin/coverage'], ['spr', '/admin/spr'], ['flags', '/admin/flags'], ['export', '/admin/export'], ['uploads', '/uploads'], ['settings', '/settings'], ['leaderboard', '/leaderboard'],
     ];
     for (const [name, url] of shots) {
         if (!want(name)) continue;

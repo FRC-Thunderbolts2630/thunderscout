@@ -22,7 +22,11 @@ export async function GET(request: Request) {
         ]);
         const scouted: Record<number, number> = {};
         const lockedMatchIds = new Set<number>();
-        for (const r of counts.data ?? []) { scouted[r.scouter_id] = (scouted[r.scouter_id] ?? 0) + 1; if (r.match_id) lockedMatchIds.add(r.match_id); }
+        const hidden = new Set(event.isDemo && event.demoNowOrdinal !== null ? matches.filter(m => m.ordinal > event.demoNowOrdinal!).map(m => m.id) : []);
+        for (const r of counts.data ?? []) {
+            if (r.match_id && hidden.has(r.match_id)) continue;
+            scouted[r.scouter_id] = (scouted[r.scouter_id] ?? 0) + 1; if (r.match_id) lockedMatchIds.add(r.match_id);
+        }
         return NextResponse.json({ event, assignments, matches: applyDemoClock(event, matches.filter(m => !m.isStale)), scouters, scouted, lockedMatchIds: [...lockedMatchIds] });
     } catch (e) {
         return authErrorResponse(e) ?? serverError(e, 'Could not load assignments.');

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
     HomeIcon, ClipboardDocumentCheckIcon, WrenchScrewdriverIcon, CloudArrowUpIcon, UsersIcon, CalendarDaysIcon,
-    ScaleIcon, ListBulletIcon, Cog6ToothIcon, ShieldCheckIcon, FlagIcon, ArrowDownTrayIcon, TruckIcon, QrCodeIcon,
+    ScaleIcon, ListBulletIcon, TrophyIcon, Cog6ToothIcon, ShieldCheckIcon, FlagIcon, ArrowDownTrayIcon, TruckIcon, QrCodeIcon,
     UserGroupIcon, TableCellsIcon, ChartBarIcon, AdjustmentsHorizontalIcon,
 } from '@heroicons/react/24/outline';
 import {
@@ -30,6 +30,7 @@ export const ROUTES: readonly AppRoute[] = [
     { path: '/', label: 'Home', icon: HomeIcon, activeIcon: HomeSolid, group: 'scout', role: 'scouter', phoneTab: 'both' },
     { path: '/scout', label: 'Match scouting', icon: ClipboardDocumentCheckIcon, activeIcon: ClipboardSolid, group: 'scout', role: 'scouter', phoneTab: 'scouter' },
     { path: '/pit', label: 'Pit scouting', icon: WrenchScrewdriverIcon, activeIcon: WrenchSolid, group: 'scout', role: 'scouter', phoneTab: 'scouter' },
+    { path: '/leaderboard', label: 'Leaderboard', icon: TrophyIcon, group: 'scout', role: 'scouter' },
     { path: '/uploads', label: 'Pending uploads', icon: CloudArrowUpIcon, activeIcon: CloudSolid, group: 'scout', role: 'scouter', phoneTab: 'scouter' },
 
     { path: '/teams', label: 'Teams', icon: UsersIcon, activeIcon: UsersSolid, group: 'analyze', role: 'admin', phoneTab: 'admin' },

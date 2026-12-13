@@ -1,10 +1,11 @@
 # Change routing: path → area → tests → screenshots
 
-`scripts/changed-areas.sh` implements this table (first match wins). ALL = auth + scout + admin specs.
+`scripts/changed-areas.sh` implements this table (first match wins). ALL = auth + scout + admin + game specs.
 The `phone` Playwright project is added whenever the scout spec is selected (one extra test).
 
 | Path pattern | Area | e2e specs | Screenshot targets |
 |---|---|---|---|
+| `src/app/lib/{gamification,shift-plan,hooks/use-scouter-stats}`, `ui/game/**`, `ui/scout/shift-*`, `(app)/leaderboard/**`, `api/scouters/stats` | scouter-game | game | home, leaderboard, phone-home, scouters |
 | `src/game/**` | game | scout, admin | scout, teams, team, export, pitform, phone-pregame…phone-review |
 | `src/app/lib/offline/**`, `src/app/sw.ts`, `(app)/uploads/**` | offline | scout | uploads, phone-home, phone-review |
 | `src/app/lib/qr/**`, `ui/scout/qr-handoff.tsx`, `ui/admin/scan-admin.tsx`, `(app)/admin/scan/**` | qr (no e2e; note) | scout | uploads, phone-review |
@@ -36,6 +37,7 @@ Checklists: `design` when any changed file matches `src/app/(ui|(app)|(auth))/**
 - `e2e/auth.spec.ts`: redirects signed-out visitors to login and back after sign in · admin pages ask for the admin passcode, then open · API enforces session and role.
 - `e2e/scout.spec.ts`: pick a match, count, submit, and the report reaches the server with derived points · no-show short-circuits the form · offline: the report waits in the outbox and syncs when back online @phone (the only phone-project test).
 - `e2e/admin.spec.ts`: event page lists the seeded event, matches page shows the schedule · scouters page toggles presence and locks the roster.
+- `e2e/game.spec.ts`: home shows my next match, the break between assignments, and XP after a report (shift card, break timeline, +XP, leaderboard).
 - Seeding: `e2e/seed.ts` creates a `__qa__` manual event from `e2e/fixtures/schedule.tsv` (+ simulate). `global-setup/teardown` delete every `__qa__` event and scouter.
 
 ## Screenshot targets (`e2e/tools/screenshots.spec.ts`, `SHOTS=1 SHOT_ONLY=a,b SHOT_DIR=<dir>`)

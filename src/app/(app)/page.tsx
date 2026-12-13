@@ -10,10 +10,14 @@ import { Tag } from '@/app/ui/primitives/pill';
 import { SkeletonCards } from '@/app/ui/primitives/skeleton';
 import { EventChip } from '@/app/ui/shell/event-chip';
 import { NoEvent } from '@/app/ui/shell/no-event';
-import { MatchCard, MatchSlotRow } from '@/app/ui/scout/match-card';
+import { ShiftCard } from '@/app/ui/scout/shift-card';
+import { ShiftTimeline } from '@/app/ui/scout/shift-timeline';
+import { ProgressCard, ProgressStrip } from '@/app/ui/game/progress-card';
+import { shiftPlan } from '@/app/lib/shift-plan';
+import { useScouterStats } from '@/app/lib/hooks/use-scouter-stats';
 import { useSession } from '@/app/lib/auth/use-session';
 import { useBundle } from '@/app/lib/offline/use-bundle';
-import { nextSlotsFor, currentMatch, isPlayed } from '@/app/lib/schedule';
+import { currentMatch, isPlayed } from '@/app/lib/schedule';
 import { matchLabel } from '@/app/lib/types';
 import { useDraftIds, usePendingCount, matchDraftId } from '@/app/lib/offline/use-outbox';
 import { fmtRelative } from '@/app/lib/format';
@@ -25,8 +29,9 @@ export default function HomePage() {
     const drafts = useDraftIds();
     const pending = usePendingCount();
 
-    const slots = useMemo(() => (bundle && session ? nextSlotsFor(bundle, session.scouterId) : []), [bundle, session]);
-    const [next, ...rest] = slots;
+    const plan = useMemo(() => (bundle && session ? shiftPlan(bundle, session.scouterId) : null), [bundle, session]);
+    const { data: stats } = useScouterStats();
+    const draftFor = (k: string, st: string) => (bundle ? drafts.has(matchDraftId(bundle.event.id, k, st)) : false);
     const playedCount = bundle ? bundle.matches.filter(isPlayed).length : 0;
     const now = bundle ? currentMatch(bundle.matches) : undefined;
     const pitDone = bundle?.pitDone.length ?? 0;
@@ -41,31 +46,23 @@ export default function HomePage() {
                     <div className="space-y-4 min-w-0">
                         {noEvent && <NoEvent />}
                         {loading && !bundle && !noEvent && <SkeletonCards count={2} className="grid-cols-1" />}
-                        {bundle && (
+                        {bundle && plan && (
                             <>
-                                {next ? (
-                                    <section aria-label="Your next match" className="space-y-2">
-                                        <CardLabel>Your next match {now && now.key !== next.match.key && <span className="normal-case tracking-normal font-medium text-fg-subtle">· field is on {matchLabel(now)}</span>}</CardLabel>
-                                        <MatchCard match={next.match} station={next.station} team={next.team} timezone={bundle.event.timezone} highlight hasDraft={drafts.has(matchDraftId(bundle.event.id, next.match.key, next.station))} />
-                                    </section>
-                                ) : (
-                                    <Card className="p-4">
-                                        <CardLabel>Your next match</CardLabel>
-                                        <p className="mt-1 text-fg-muted text-sm">{bundle.assignments.length === 0 ? "No assignments yet. You can scout any robot from Match scouting." : "You're not assigned to any upcoming match. Enjoy the break, or scout any robot."}</p>
-                                        <Link href="/scout" className="inline-block mt-3"><Button variant="primary"><ClipboardDocumentCheckIcon className="w-4 h-4" /> Pick any match</Button></Link>
-                                    </Card>
-                                )}
-                                {rest.length > 0 && (
+                                <ShiftCard plan={plan} timezone={bundle.event.timezone} hasDraft={draftFor} />
+                                <div className="lg:hidden"><ProgressStrip data={stats} /></div>
+                                {now && <p className="text-xs text-fg-subtle px-1">Field is on {matchLabel(now)}.</p>}
+                                {plan.segments.length > 1 && (
                                     <Card className="p-2" as="section">
-                                        <CardLabel className="px-3 pt-2 pb-1">Coming up</CardLabel>
-                                        {rest.slice(0, 8).map(s => <MatchSlotRow key={`${s.match.key}:${s.station}`} match={s.match} station={s.station} team={s.team} timezone={bundle.event.timezone} hasDraft={drafts.has(matchDraftId(bundle.event.id, s.match.key, s.station))} />)}
+                                        <CardLabel className="px-3 pt-2 pb-1">Your shift · {plan.upcoming} match{plan.upcoming === 1 ? '' : 'es'} to go</CardLabel>
+                                        <ShiftTimeline segments={plan.segments} timezone={bundle.event.timezone} hasDraft={draftFor} />
                                     </Card>
                                 )}
-                                {next && <Link href="/scout" className="inline-block"><Button variant="outline">Pick any match</Button></Link>}
+                                {plan.status.kind !== 'none' && plan.status.kind !== 'done' && <Link href="/scout" className="inline-block"><Button variant="outline">Pick any match</Button></Link>}
                             </>
                         )}
                     </div>
                     <aside className="space-y-3">
+                        {bundle && <div className="hidden lg:block"><ProgressCard data={stats} /></div>}
                         {bundle && (
                             <Link href="/pit" className="focus-ring block rounded-2xl border border-line/[0.08] bg-surface p-4 hover:border-brand/40 hover:bg-surface-2 transition-colors">
                                 <div className="flex items-center justify-between">

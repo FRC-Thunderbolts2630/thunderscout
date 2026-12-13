@@ -6,8 +6,10 @@ import { STATIONS, allianceOf, teamAtStation } from '@/app/lib/types';
 import { listEventTeams, updateEvent } from '@/app/lib/db/events';
 import { listMatches, setMatchResult, shiftMatchTimes } from '@/app/lib/db/matches';
 import { listExternal } from '@/app/lib/db/external';
-import { createScouter, findScouterByName } from '@/app/lib/db/scouters';
+import { createScouter, findScouterByName, listScouters } from '@/app/lib/db/scouters';
 import { insertMatchReports, upsertPitReports, deleteMatchReports, deletePitReports } from '@/app/lib/db/reports';
+import { deleteAssignments, upsertAssignments, type AssignmentUpsert } from '@/app/lib/db/assignments';
+import { generateAssignments } from '@/app/lib/assignments/generate';
 import { mulberry32, hashSeed } from './rng';
 
 const DEMO_SCOUTERS = ['demo-Noa', 'demo-Yuval', 'demo-Tamar', 'demo-Itai', 'demo-Maya', 'demo-Omer', 'demo-Shira', 'demo-Daniel'];
@@ -51,10 +53,18 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
         scouters.push(existing ?? await createScouter(name, { active: false, present: false }));
     }
 
+    // Real scouters who are marked present join the rotation for "future" matches only (no fake past reports),
+    // so the demo shows them a real shift with breaks.
+    const present = (await listScouters({ activeOnly: true })).filter(s => s.present && !s.name.startsWith('demo-') && !s.name.startsWith('__qa__'));
+    const qualsAll = playable.filter(m => m.compLevel === 'qm');
+    const nowOrdinal = qualsAll[Math.max(1, Math.floor((opts.revealShare ?? 0.6) * qualsAll.length)) - 1]?.ordinal ?? playable.length;
+    const futurePool = [...scouters, ...present.map(s => ({ id: s.id, name: s.name }))];
+
     await deleteMatchReports(event.id, { source: 'simulated' });
     await deletePitReports(event.id, { source: 'simulated' });
 
     const reports: Parameters<typeof insertMatchReports>[0] = [];
+    const assignments: AssignmentUpsert[] = [];
     let block = 0;
     for (const [mi, m] of playable.entries()) {
         if (mi % 5 === 0) block++;
@@ -66,8 +76,10 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
             const trueDerived = game.computeDerived(game.answersSchema.parse(trueAnswers));
             official[allianceOf(station as Station)].total += trueDerived[game.predictionMetric] ?? 0;
 
-            if (rng() < 0.03) continue; // missing slot
+            const future = m.ordinal > nowOrdinal;
             const scouter = scouters[(si + block) % scouters.length];
+            if (!future) assignments.push({ matchId: m.id, station: station as Station, scouterId: scouter.id, block });
+            if (rng() < 0.03) continue; // missed slot (assigned, never scouted)
             const reported = scouters.indexOf(scouter) === OVERCOUNTER ? overcount(trueAnswers, rng) : trueAnswers;
             const derived = game.computeDerived(game.answersSchema.parse(reported));
             const ts = m.scheduledTime ? new Date(new Date(m.scheduledTime).getTime() + 4 * 60_000).toISOString() : new Date().toISOString();
@@ -95,10 +107,14 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
         });
     }
     const nReports = await insertMatchReports(reports);
+    // Future matches: the real generator (blocks of 5, round robin, same station per scouter) over the demo pool plus present scouters.
+    const futureGen = generateAssignments(playable, { scouterIds: futurePool.map(s => s.id), blockSize: 5, skipBreaks: true, keepStations: true, fromOrdinal: nowOrdinal + 1, includePlayoffs: true });
+    await deleteAssignments(event.id);
+    await upsertAssignments(event.id, [...assignments, ...futureGen.assignments]);
 
     // Pit reports: capability profile per team.
-    const pitScouter = scouters[1];
-    const pits = teams.map(t => {
+    const pits = teams.map((t, i) => {
+        const pitScouter = scouters[i % scouters.length];
         const s = strength.get(t.number) ?? 0.5;
         const data = simulatePit(game.year, s, rng);
         return { id: crypto.randomUUID(), eventId: event.id, teamNumber: t.number, scouterId: pitScouter.id, scouterName: pitScouter.name, gameYear: game.year, formVersion: game.formVersion, data, source: 'simulated' as const, clientSubmittedAt: new Date().toISOString() };

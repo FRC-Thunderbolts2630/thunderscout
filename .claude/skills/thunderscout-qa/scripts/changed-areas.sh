@@ -13,18 +13,19 @@ if [ $STDIN = 1 ]; then FILES=$(cat); else
 QA_FILES="$FILES" BASE="$BASE" PRETTY="$PRETTY" python3 - <<'PY'
 import json, os, re, sys
 files = [l.strip() for l in os.environ.get('QA_FILES', '').splitlines() if l.strip()]
-ALL = ["auth", "scout", "admin"]
+ALL = ["auth", "scout", "admin", "game"]
 PHONE_FORM = ["phone-pregame", "phone-auto", "phone-teleop", "phone-endgame", "phone-post", "phone-review"]
 ALL_SHOTS = ["home", "scout", "matches", "teams", "team", "drive", "pit", "pitform", "admin", "event", "scouters", "assignments",
-             "coverage", "spr", "flags", "export", "uploads", "settings", "preview", "phone-home", "phone-login"] + PHONE_FORM
+             "coverage", "spr", "flags", "export", "uploads", "settings", "preview", "leaderboard", "phone-home", "phone-login"] + PHONE_FORM
 ADMIN_PAGES = ["event", "scouters", "assignments", "coverage", "spr", "flags", "export"]
 # (regex, area, specs, shots) — first match wins; None = refined below
 RULES = [
+ (r'^src/app/lib/(gamification/|shift-plan|hooks/use-scouter-stats)|^src/app/ui/game/|^src/app/ui/scout/shift-|^src/app/\(app\)/leaderboard/|^src/app/api/scouters/stats/', 'scouter-game', ['game'], ['home', 'leaderboard', 'phone-home', 'scouters']),
  (r'^src/game/', 'game', ['scout', 'admin'], ['scout', 'teams', 'team', 'export', 'pitform'] + PHONE_FORM),
  (r'^src/app/lib/offline/|^src/app/sw\.ts$|^src/app/\(app\)/uploads/', 'offline', ['scout'], ['uploads', 'phone-home', 'phone-review']),
  (r'^src/app/lib/qr/|^src/app/ui/scout/qr-handoff\.tsx$|^src/app/ui/admin/scan-admin\.tsx$|^src/app/\(app\)/admin/scan/', 'qr', ['scout'], ['uploads', 'phone-review']),
  (r'^src/app/lib/analytics/|^src/app/lib/hooks/use-event-analytics\.ts$', 'analytics', ['admin'], ['teams', 'team', 'preview', 'drive', 'spr', 'coverage']),
- (r'^src/app/lib/assignments/', 'assignments', ['admin'], ['assignments', 'coverage', 'home']),
+ (r'^src/app/lib/assignments/', 'assignments', ['admin', 'game'], ['assignments', 'coverage', 'home']),
  (r'^src/app/lib/auth/|^src/middleware\.ts$|^src/app/\(auth\)/|^src/app/ui/shell/(unlock-dialog|require-role)\.tsx$|^src/app/lib/routes\.ts$', 'auth', ['auth'], ['phone-login', 'settings', 'admin']),
  (r'^src/app/api/', 'api', None, None),
  (r'^src/app/ui/primitives/|^src/app/globals\.css$|^tailwind\.config\.ts$|^src/app/ui/fonts\.ts$', 'primitives', ALL, ALL_SHOTS),
@@ -39,7 +40,7 @@ RULES = [
  (r'^src/app/\(app\)/', 'pages', ['auth'], ['home']),
  (r'^src/app/lib/', 'lib', ALL, None),
  (r'^e2e/tools/', 'e2e-tools', [], []),
- (r'^e2e/(auth|scout|admin)\.spec\.ts$', 'e2e', None, []),
+ (r'^e2e/(auth|scout|admin|game)\.spec\.ts$', 'e2e', None, []),
  (r'^e2e/', 'e2e', ALL, []),
  (r'^supabase/migrations/', 'migrations', ALL, []),
  (r'^(package\.json|pnpm-lock\.yaml|tsconfig\.json|next\.config\.mjs|postcss\.config\.mjs|playwright\.config\.ts|vercel\.json)$', 'config', ALL, []),
@@ -79,7 +80,7 @@ for f in files:
     elif area == 'lib':
         sh = next((v for k, v in LIB_SHOTS.items() if f'lib/{k}' in f), ['home'])
     elif area == 'e2e' and sp is None:
-        sp = [re.search(r'(auth|scout|admin)\.spec', f).group(1)]
+        sp = [re.search(r'(auth|scout|admin|game)\.spec', f).group(1)]
     per_file[f] = area; add(area, sp, sh)
     if area in NOTES: notes.add(NOTES[area])
     if re.search(r'^src/app/(ui|\(app\)|\(auth\))/.*\.tsx$|^src/app/globals\.css$|^tailwind\.config\.ts$', f): checks.add('design')

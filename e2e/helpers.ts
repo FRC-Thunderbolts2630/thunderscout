@@ -1,8 +1,17 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
 
 export const QA_PREFIX = '__qa__';
-export const TEAM_PASSCODE = process.env.TEAM_PASSCODE ?? '2630';
-export const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE ?? 'thunder-admin';
+/** Passcodes come from the environment or, locally, from .env.local (never logged). */
+function fromEnvFile(key: string): string | undefined {
+    try {
+        const line = fs.readFileSync(path.join(__dirname, '..', '.env.local'), 'utf8').split('\n').find(l => l.startsWith(`${key}=`));
+        return line ? line.slice(key.length + 1).trim() : undefined;
+    } catch { return undefined; }
+}
+export const TEAM_PASSCODE = process.env.TEAM_PASSCODE ?? fromEnvFile('TEAM_PASSCODE') ?? '2630';
+export const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE ?? fromEnvFile('ADMIN_PASSCODE') ?? 'thunder-admin';
 
 export const qaName = (label: string) => `${QA_PREFIX} ${label} ${Date.now().toString(36)}`;
 
@@ -56,7 +65,8 @@ export async function apiLogin(request: APIRequestContext, name: string, opts: {
 
 /** Remove every event and scouter created by the QA suite. */
 export async function cleanupQa(request: APIRequestContext) {
-    await apiLogin(request, `${QA_PREFIX} janitor`, { admin: true });
+    const janitor = qaName('janitor');
+    await apiLogin(request, janitor, { admin: true });
     const ev = await request.get('/api/admin/events');
     if (ev.ok()) {
         const { events } = await ev.json();
@@ -68,7 +78,7 @@ export async function cleanupQa(request: APIRequestContext) {
     if (sc.ok()) {
         const { scouters } = await sc.json();
         for (const s of scouters as { id: number; name: string }[]) {
-            if (s.name.startsWith(QA_PREFIX)) await request.delete(`/api/admin/scouters/${s.id}`);
+            if (s.name.startsWith(QA_PREFIX) && s.name !== janitor) await request.delete(`/api/admin/scouters/${s.id}`);
         }
     }
 }

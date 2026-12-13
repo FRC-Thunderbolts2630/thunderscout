@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, qaName, trackConsoleErrors } from './helpers';
+import { loginAs, qaName, trackConsoleErrors, TEAM_PASSCODE } from './helpers';
 import { seedEvent } from './seed';
 
 test.describe('admin', () => {
@@ -31,7 +31,7 @@ test.describe('admin', () => {
         await page.getByRole('switch', { name: 'Lock the roster' }).click();
         await expect(page.getByRole('switch', { name: 'Lock the roster' })).toHaveAttribute('aria-checked', 'true');
         // Locked roster: a brand-new name cannot sign in
-        const res = await request.post('/api/auth/session', { data: { passcode: process.env.TEAM_PASSCODE ?? '2630', scouterName: qaName('stranger'), deviceId: crypto.randomUUID() } });
+        const res = await request.post('/api/auth/session', { data: { passcode: TEAM_PASSCODE, scouterName: qaName('stranger'), deviceId: crypto.randomUUID() } });
         expect(res.status()).toBe(403);
         await page.getByRole('switch', { name: 'Lock the roster' }).click();
     });

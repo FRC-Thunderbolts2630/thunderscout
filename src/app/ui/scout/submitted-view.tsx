@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircleIcon, ClipboardDocumentCheckIcon, HomeIcon } from '@heroicons/react/24/outline';
@@ -17,6 +17,9 @@ import { useBundle } from '@/app/lib/offline/use-bundle';
 import { useSession } from '@/app/lib/auth/use-session';
 import { nextSlotsFor } from '@/app/lib/schedule';
 import type { MatchReportInput } from '@/app/lib/types';
+import { xpForReport, levelFor } from '@/app/lib/gamification/score';
+import { cachedMe } from '@/app/lib/hooks/use-scouter-stats';
+import { SparklesIcon } from '@heroicons/react/24/solid';
 
 /** The "report saved" screen; rendered inline by the form (works offline) and by /scout/submitted for deep links. */
 export function Submitted({ id }: { id: string }) {
@@ -31,6 +34,10 @@ export function Submitted({ id }: { id: string }) {
         const p = game.answersSchema.safeParse(report.data);
         return p.success ? game.computeDerived(p.data) : null;
     }, [game, report]);
+    const assigned = useMemo(() => !!report && !!bundle && bundle.assignments.some(a => a.matchKey === report.matchKey && a.station === report.station && a.scouterId === session?.scouterId), [report, bundle, session]);
+    const gained = report ? xpForReport(report.data, assigned) : 0;
+    const [before] = useState(() => cachedMe());
+    const levelUp = before && gained ? levelFor(before.xp + gained).level > before.level.level ? levelFor(before.xp + gained) : null : null;
     const next = useMemo(() => {
         if (!bundle || !session) return undefined;
         return nextSlotsFor(bundle, session.scouterId).find(s => s.match.key !== report?.matchKey);
@@ -48,6 +55,15 @@ export function Submitted({ id }: { id: string }) {
                             {item ? <SyncBadge status={item.status} online={online} onRetry={() => { retryOne(item.id); syncNow(); }} /> : <span className="text-sm text-fg-muted">Looking for the report…</span>}
                         </div>
                         {item?.lastError && item.status === 'rejected' && <p className="mt-1 text-xs text-danger">{item.lastError}</p>}
+                        {gained > 0 && (
+                            <div className="mt-3 flex flex-col items-center gap-2">
+                                <span data-testid="xp-gain" className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-brand/15 text-brand font-display font-extrabold text-lg tabular-nums animate-pop-in">
+                                    <SparklesIcon className="w-5 h-5" aria-hidden="true" /> +{gained} XP
+                                </span>
+                                <span className="text-xs text-fg-muted">{assigned ? 'Assigned match bonus included' : 'Scout your assigned matches for +5 bonus'}</span>
+                                {levelUp && <span className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2 text-sm font-semibold text-warn animate-fade-up">Level up: level {levelUp.level}, {levelUp.title}</span>}
+                            </div>
+                        )}
                         {report?.flags?.length ? <p className="mt-2 text-xs text-warn">Flagged for a lead to check: {report.flags.join(' · ')}</p> : null}
                     </div>
                     {derived && game && (
