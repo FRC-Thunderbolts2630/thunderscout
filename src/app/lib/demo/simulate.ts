@@ -126,6 +126,7 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
     if (next?.scheduledTime) await shiftMatchTimes(event.id, Date.now() + 12 * 60_000 - new Date(next.scheduledTime).getTime());
     // Matches the simulated clock has not reached: the same automatic assignment a real event uses
     // (demo crew plus every present scouter).
+    await updateEvent(event.id, { assignmentsCreatedAt: new Date().toISOString() });
     await autoAssign(event.id, 'demo simulated', { force: true });
 
     return { reports: nReports, pits: nPits, matches: playable.length };

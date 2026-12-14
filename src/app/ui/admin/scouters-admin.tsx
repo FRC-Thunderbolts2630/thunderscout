@@ -1,12 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
-import { PlusIcon, UserGroupIcon, ArchiveBoxIcon, ArrowUturnLeftIcon, CalendarDaysIcon, KeyIcon } from '@heroicons/react/24/outline';
-import { useBundle } from '@/app/lib/offline/use-bundle';
-import { shiftPlan } from '@/app/lib/shift-plan';
-import { ShiftTimeline } from '@/app/ui/scout/shift-timeline';
-import { displayName } from '@/app/ui/game/game-bits';
+import { PlusIcon, UserGroupIcon, ArchiveBoxIcon, ArrowUturnLeftIcon, KeyIcon, QueueListIcon, PrinterIcon, ClipboardDocumentIcon, TableCellsIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
 import { Field, TextInput } from '@/app/ui/primitives/field';
@@ -14,46 +11,38 @@ import { Tag } from '@/app/ui/primitives/pill';
 import { Dialog } from '@/app/ui/primitives/dialog';
 import { Card } from '@/app/ui/primitives/card';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
-import { SegmentedControl } from '@/app/ui/primitives/segmented-control';
 import { useToast } from '@/app/ui/primitives/toast';
 import { useConfirm } from '@/app/ui/primitives/confirm';
 import { api, ApiError } from '@/app/lib/client-api';
 import { useSession } from '@/app/lib/auth/use-session';
-import { canManageUser, scoutsMatches } from '@/app/lib/auth/permissions';
-import { ROLES, ROLE_LABELS, type EventSummary, type Role, type Scouter } from '@/app/lib/types';
+import { canManageUser } from '@/app/lib/auth/permissions';
+import { planUsernames, suggestUsername } from '@/app/lib/usernames';
+import { fmtRelative } from '@/app/lib/format';
+import { ROLES, ROLE_LABELS, type Role, type Scouter } from '@/app/lib/types';
 
 type Row = Scouter & { reportCount: number };
-type Availability = { event: EventSummary; days: string[]; matchesPerDay: Record<string, number>; daysOff: Record<number, string[]>; slots: Record<number, Record<string, number>> };
 
 const selectClass = 'focus-ring h-11 sm:h-9 rounded-lg bg-surface border border-line/12 px-2 text-sm text-fg disabled:opacity-50';
-const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
-const suggestUsername = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').slice(0, 32);
 
+/**
+ * Users = accounts: who can sign in, with which role, PIN status. Who scouts which event and on which
+ * days is set on the Assignments page.
+ */
 export function ScoutersAdmin() {
     const toast = useToast();
     const confirm = useConfirm();
     const { session } = useSession();
     const actor: Role = session?.role ?? 'lead';
     const [rows, setRows] = useState<Row[] | null>(null);
-    const [avail, setAvail] = useState<Availability | null>(null);
-    const [tab, setTab] = useState<'people' | 'days'>('people');
-    const [add, setAdd] = useState(false);
+    const [dialog, setDialog] = useState<'add' | 'many' | 'sheet' | null>(null);
     const [showArchived, setShowArchived] = useState(false);
-    const [schedule, setSchedule] = useState<Row | null>(null);
-    const { bundle, refresh: refreshBundle } = useBundle();
 
-    const loadAvail = useCallback(async () => {
-        try { setAvail(await api<Availability>('/api/admin/availability')); } catch { setAvail(null); }
-    }, []);
-    const load = useCallback(async () => {
-        setRows((await api<{ scouters: Row[] }>('/api/admin/scouters')).scouters);
-        await loadAvail();
-    }, [loadAvail]);
+    const load = useCallback(async () => { setRows((await api<{ scouters: Row[] }>('/api/admin/scouters')).scouters); }, []);
     useEffect(() => { load().catch(e => toast({ type: 'error', message: (e as Error).message })); }, [load, toast]);
 
-    const patch = async (s: Row, body: Partial<{ present: boolean; active: boolean; role: Role }>) => {
+    const patch = async (s: Row, body: Partial<{ active: boolean; role: Role }>) => {
         setRows(prev => prev?.map(r => (r.id === s.id ? { ...r, ...body } : r)) ?? null);
-        try { await api(`/api/admin/scouters/${s.id}`, { method: 'PUT', body }); loadAvail(); refreshBundle(); }
+        try { await api(`/api/admin/scouters/${s.id}`, { method: 'PUT', body }); }
         catch (e) { toast({ type: 'error', message: (e as Error).message }); load(); }
     };
     const resetPin = async (s: Row) => {
@@ -61,46 +50,48 @@ export function ScoutersAdmin() {
         try { await api(`/api/admin/scouters/${s.id}/reset-pin`, { method: 'POST' }); toast({ type: 'success', message: `${s.name} will choose a new PIN at the next sign-in.` }); load(); }
         catch (e) { toast({ type: 'error', message: (e as Error).message }); }
     };
-    const toggleDay = async (s: Row, day: string) => {
-        if (!avail) return;
-        const cur = new Set(avail.daysOff[s.id] ?? []);
-        if (cur.has(day)) cur.delete(day); else cur.add(day);
-        setAvail({ ...avail, daysOff: { ...avail.daysOff, [s.id]: [...cur] } });
-        try { await api('/api/admin/availability', { method: 'PUT', body: { eventId: avail.event.id, scouterId: s.id, daysOff: [...cur] } }); await loadAvail(); refreshBundle(); }
-        catch (e) { toast({ type: 'error', message: (e as Error).message }); loadAvail(); }
-    };
 
     const visible = useMemo(() => (rows ?? []).filter(r => showArchived || r.active).filter(r => !r.name.startsWith('demo-') || showArchived), [rows, showArchived]);
-    const present = (rows ?? []).filter(r => r.active && r.present && scoutsMatches(r.role)).length;
-    const total = (id: number) => Object.values(avail?.slots[id] ?? {}).reduce((a, b) => a + b, 0);
+    const active = (rows ?? []).filter(r => r.active && !r.name.startsWith('demo-'));
+    const signedIn = active.filter(r => !r.mustSetPin).length;
+    const taken = useMemo(() => new Set((rows ?? []).map(r => r.username)), [rows]);
+    const existingNames = useMemo(() => new Set((rows ?? []).map(r => r.name.trim().toLowerCase())), [rows]);
     const now = Date.now();
 
     return (
         <div className="flex flex-col h-full">
             <PageHeader title="Users" back={{ href: '/admin', label: 'Manage' }}
-                status={rows && <Tag tone="brand">{present} scouter{present === 1 ? '' : 's'} present</Tag>}
-                primary={<Button variant="primary" onClick={() => setAdd(true)}><PlusIcon className="w-4 h-4" /> <span className="hidden sm:inline">Add user</span><span className="sm:hidden">Add</span></Button>}
-                menuItems={[{ label: showArchived ? 'Hide archived' : 'Show archived', icon: ArchiveBoxIcon, onSelect: () => setShowArchived(v => !v) }]}
+                status={rows && <Tag tone={signedIn === active.length ? 'brand' : 'warn'}>{signedIn} of {active.length} signed in</Tag>}
+                primary={<Button variant="primary" onClick={() => setDialog('add')}><PlusIcon className="w-4 h-4" /> <span className="hidden sm:inline">Add user</span><span className="sm:hidden">Add</span></Button>}
+                menuItems={[
+                    { label: 'Add many…', icon: QueueListIcon, onSelect: () => setDialog('many') },
+                    { label: 'Sign-in sheet', icon: PrinterIcon, onSelect: () => setDialog('sheet') },
+                    { label: showArchived ? 'Hide archived' : 'Show archived', icon: ArchiveBoxIcon, onSelect: () => setShowArchived(v => !v) },
+                ]}
             />
             <PageBody>
                 <div className="max-w-4xl w-full mx-auto space-y-3">
-                    <SegmentedControl label="View" value={tab} onChange={setTab} options={[{ value: 'people', label: 'People' }, { value: 'days', label: 'Event days' }]} />
+                    <Card className="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                        <TableCellsIcon className="w-5 h-5 text-info shrink-0" aria-hidden="true" />
+                        <span className="flex-1 min-w-[12rem] text-fg-muted">Who scouts this event, on which days, and their matches: set on the Assignments page.</span>
+                        <Link href="/admin/assignments" className="focus-ring inline-flex items-center min-h-10 text-sm font-semibold text-brand hover:underline rounded-md">Open Assignments</Link>
+                    </Card>
                     {!rows && <SkeletonRows rows={6} height={56} />}
                     {rows && visible.length === 0 && (
                         <Card className="px-6 py-10 text-center border-dashed border-line/15 bg-surface/50">
                             <UserGroupIcon className="mx-auto w-8 h-8 text-brand" />
                             <div className="mt-2 font-semibold">No users yet</div>
-                            <p className="mt-1 text-sm text-fg-muted">Add each scouter here. They choose their own PIN the first time they sign in.</p>
+                            <p className="mt-1 text-sm text-fg-muted">Add the team here (Add many takes a pasted list). Each person chooses their own PIN the first time they sign in.</p>
                         </Card>
                     )}
-                    {rows && visible.length > 0 && tab === 'people' && (
+                    {rows && visible.length > 0 && (
                         <Card className="overflow-hidden divide-y divide-line/[0.06]" as="section">
                             {visible.map(s => {
                                 const editable = canManageUser(actor, s.role) && s.id !== session?.scouterId;
                                 const locked = !!s.lockedUntil && new Date(s.lockedUntil).getTime() > now;
                                 return (
                                     <div key={s.id} data-testid="scouter-row" data-scouter={s.name} className={clsx('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5', !s.active && 'opacity-60')}>
-                                        <div className="min-w-0 flex-1 basis-40">
+                                        <div className="min-w-0 flex-1 basis-48">
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <span className="font-medium truncate">{s.name}</span>
                                                 {s.id === session?.scouterId && <Tag tone="brand">you</Tag>}
@@ -108,17 +99,14 @@ export function ScoutersAdmin() {
                                                 {s.active && s.mustSetPin && <Tag tone="warn">PIN not set</Tag>}
                                                 {locked && <Tag tone="danger">locked</Tag>}
                                             </div>
-                                            <div className="text-xs text-fg-subtle truncate">@{s.username} · {s.reportCount} report{s.reportCount === 1 ? '' : 's'}</div>
+                                            <div className="text-xs text-fg-subtle truncate">
+                                                @{s.username} · {s.mustSetPin ? 'not signed in yet' : `seen ${fmtRelative(s.lastSeenAt)}`} · {s.reportCount} report{s.reportCount === 1 ? '' : 's'}
+                                            </div>
                                         </div>
                                         <select aria-label={`Role of ${s.name}`} value={s.role} disabled={!editable} onChange={e => patch(s, { role: e.target.value as Role })} className={selectClass}>
                                             {ROLES.filter(r => r === s.role || canManageUser(actor, s.role, r)).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                                         </select>
-                                        <MiniSwitch label={`${s.name} present`} text="Here" checked={s.present} onChange={v => patch(s, { present: v })} disabled={!s.active} />
                                         <div className="flex items-center gap-1">
-                                            <button type="button" onClick={() => setSchedule(s)} aria-label={`Schedule for ${s.name}`} title="Schedule and breaks"
-                                                className="focus-ring inline-flex items-center gap-1 h-11 sm:h-9 px-2 rounded-lg text-xs text-fg-muted hover:text-fg hover:bg-surface-3">
-                                                <CalendarDaysIcon className="w-4 h-4" aria-hidden="true" /><span className="tabular-nums">{total(s.id)}</span>
-                                            </button>
                                             <Button size="sm" variant="ghost" onClick={() => resetPin(s)} disabled={!canManageUser(actor, s.role)} aria-label={`Reset PIN of ${s.name}`} title={locked ? 'Reset PIN and unlock' : 'Reset PIN'}>
                                                 <KeyIcon className="w-4 h-4" /><span className="hidden sm:inline">Reset PIN</span>
                                             </Button>
@@ -131,81 +119,31 @@ export function ScoutersAdmin() {
                             })}
                         </Card>
                     )}
-                    {rows && tab === 'days' && (
-                        !avail ? <Card className="px-6 py-8 text-center text-sm text-fg-muted">Pick an active event first to set who comes on which day.</Card>
-                        : avail.days.length === 0 ? <Card className="px-6 py-8 text-center text-sm text-fg-muted">The schedule has no match times yet. Days appear here after the schedule is synced.</Card>
-                        : (
-                            <>
-                                <div className="-mx-4 sm:mx-0 sm:rounded-2xl border-y sm:border border-line/[0.08] bg-surface overflow-x-auto">
-                                    <table className="min-w-full text-sm border-separate border-spacing-0" aria-label="Availability by event day">
-                                        <thead>
-                                            <tr className="h-12 bg-surface-2 text-[11px] uppercase tracking-wider font-semibold text-fg-muted">
-                                                <th className="sticky left-0 z-10 bg-surface-2 px-4 text-left">Scouter</th>
-                                                {avail.days.map(d => <th key={d} className="px-2 text-center whitespace-nowrap">{dayLabel(d)}<div className="normal-case tracking-normal font-normal text-fg-subtle">{avail.matchesPerDay[d] ?? 0} matches</div></th>)}
-                                                <th className="px-4 text-right">Slots</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {visible.filter(s => s.active && scoutsMatches(s.role)).map(s => (
-                                                <tr key={s.id} data-testid="availability-row" data-scouter={s.name} className={clsx(!s.present && 'opacity-60')}>
-                                                    <td className="sticky left-0 z-10 bg-surface px-4 h-14 border-t border-line/[0.06] font-medium whitespace-nowrap">{s.name}{!s.present && <span className="ml-2 text-xs text-fg-subtle font-normal">not here</span>}</td>
-                                                    {avail.days.map(d => {
-                                                        const off = (avail.daysOff[s.id] ?? []).includes(d);
-                                                        return (
-                                                            <td key={d} className="px-1.5 border-t border-line/[0.06] text-center">
-                                                                <button type="button" aria-pressed={!off} aria-label={`${s.name} ${dayLabel(d)}`} onClick={() => toggleDay(s, d)}
-                                                                    className={clsx('focus-ring h-11 min-w-[5.5rem] rounded-xl px-2 text-xs font-semibold transition-colors cursor-pointer',
-                                                                        off ? 'border border-dashed border-line/20 text-fg-subtle hover:border-line/40' : 'bg-brand/10 text-brand border border-brand/30 hover:bg-brand/15')}>
-                                                                    {off ? 'Day off' : `Here · ${avail.slots[s.id]?.[d] ?? 0}`}
-                                                                </button>
-                                                            </td>
-                                                        );
-                                                    })}
-                                                    <td className="px-4 border-t border-line/[0.06] text-right tabular-nums font-semibold">{total(s.id)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <p className="text-xs text-fg-subtle">Tap a day to mark a scouter off. Matches are shared again automatically, with equal work and equal breaks. The number is the matches each scouter has that day.</p>
-                            </>
-                        )
-                    )}
                 </div>
             </PageBody>
-            {schedule && bundle && (() => {
-                const plan = shiftPlan(bundle, schedule.id);
-                return (
-                    <Dialog title={`${displayName(schedule.name)}'s shift`} description={`${plan.upcoming} upcoming match${plan.upcoming === 1 ? '' : 'es'} · ${plan.doneOrMissed} already played`} onClose={() => setSchedule(null)} size="md">
-                        <div className="pb-3">{plan.segments.length ? <ShiftTimeline segments={plan.segments} timezone={bundle.event.timezone} readOnly /> : <p className="text-sm text-fg-muted">No upcoming assignments. Mark them present and matches are assigned automatically.</p>}</div>
-                    </Dialog>
-                );
-            })()}
-            {add && <AddUserDialog actor={actor} onClose={() => setAdd(false)} onAdded={u => { setAdd(false); toast({ type: 'success', message: `${u.name} added. They sign in as "${u.username}" and choose a PIN.` }); load(); refreshBundle(); }} />}
+            {dialog === 'add' && <AddUserDialog actor={actor} taken={taken} onClose={() => setDialog(null)} onAdded={u => { setDialog(null); toast({ type: 'success', message: `${u.name} added. They sign in as "${u.username}" and choose a PIN.` }); load(); }} />}
+            {dialog === 'many' && <AddManyDialog actor={actor} taken={taken} existingNames={existingNames} onClose={() => setDialog(null)} onDone={n => { toast({ type: 'success', message: `${n} user${n === 1 ? '' : 's'} added. Share the sign-in sheet with them.` }); load(); }} />}
+            {dialog === 'sheet' && <SignInSheet users={active} onClose={() => setDialog(null)} />}
         </div>
     );
 }
 
-function MiniSwitch({ label, text, checked, onChange, disabled }: { label: string; text: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function RoleSelect({ actor, value, onChange, id }: { actor: Role; value: Role; onChange: (r: Role) => void; id: string }) {
     return (
-        <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-            className="focus-ring inline-flex items-center gap-2 h-11 sm:h-9 px-1.5 rounded-lg text-xs text-fg-muted hover:bg-surface-3 cursor-pointer disabled:opacity-40">
-            <span className={clsx('relative shrink-0 w-9 h-5 rounded-full transition-colors', checked ? 'bg-brand' : 'bg-surface-3 border border-line/15')} aria-hidden="true">
-                <span className={clsx('absolute left-0 top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
-            </span>
-            {text}
-        </button>
+        <select id={id} value={value} onChange={e => onChange(e.target.value as Role)} className={clsx(selectClass, 'w-full sm:h-11')}>
+            {ROLES.filter(r => canManageUser(actor, null, r)).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+        </select>
     );
 }
 
-function AddUserDialog({ actor, onClose, onAdded }: { actor: Role; onClose: () => void; onAdded: (u: Scouter) => void }) {
+function AddUserDialog({ actor, taken, onClose, onAdded }: { actor: Role; taken: Set<string>; onClose: () => void; onAdded: (u: Scouter) => void }) {
     const [name, setName] = useState('');
     const [username, setUsername] = useState('');
     const [touched, setTouched] = useState(false);
     const [role, setRole] = useState<Role>('scouter');
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const uname = touched ? username : suggestUsername(name);
+    const uname = touched ? username : name.trim() ? suggestUsername(name, taken) : '';
     const submit = async (e: React.FormEvent) => {
         e.preventDefault(); setBusy(true); setError(null);
         try { onAdded((await api<{ scouter: Scouter }>('/api/admin/scouters', { body: { name, username: uname, role } })).scouter); }
@@ -219,12 +157,112 @@ function AddUserDialog({ actor, onClose, onAdded }: { actor: Role; onClose: () =
                 <Field label="Username" htmlFor="user-username" hint="What they type to sign in. Lowercase letters, numbers, dots." error={error}>
                     <TextInput id="user-username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={uname} onChange={e => { setTouched(true); setUsername(e.target.value.toLowerCase()); }} maxLength={32} invalid={!!error} />
                 </Field>
-                <Field label="Role" htmlFor="user-role">
-                    <select id="user-role" value={role} onChange={e => setRole(e.target.value as Role)} className={clsx(selectClass, 'w-full sm:h-11')}>
-                        {ROLES.filter(r => canManageUser(actor, null, r)).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                    </select>
-                </Field>
+                <Field label="Role" htmlFor="user-role"><RoleSelect id="user-role" actor={actor} value={role} onChange={setRole} /></Field>
             </form>
+        </Dialog>
+    );
+}
+
+type BulkResult = { name: string; username: string; status: 'created' | 'name_taken' | 'forbidden' };
+
+/** Paste one name per line; usernames are suggested (unique against existing users and the list). */
+function AddManyDialog({ actor, taken, existingNames, onClose, onDone }: { actor: Role; taken: Set<string>; existingNames: Set<string>; onClose: () => void; onDone: (created: number) => void }) {
+    const [text, setText] = useState('');
+    const [role, setRole] = useState<Role>('scouter');
+    const [failed, setFailed] = useState<BulkResult[]>([]);
+    const [busy, setBusy] = useState(false);
+    // Names must be unique: people who already have an account are shown and skipped.
+    const all = useMemo(() => {
+        const lines = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const seen = new Set<string>();
+        const fresh = lines.filter(n => { const k = n.toLowerCase(); if (existingNames.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+        return { plan: planUsernames(fresh, taken), skipped: lines.filter(n => existingNames.has(n.toLowerCase())) };
+    }, [text, taken, existingNames]);
+    const plan = all.plan;
+    const tooShort = plan.filter(p => p.name.length < 2);
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault(); setBusy(true);
+        try {
+            const r = await api<{ results: BulkResult[]; created: number }>('/api/admin/scouters/bulk', { body: { users: plan.map(p => ({ ...p, role })) } });
+            const bad = r.results.filter(x => x.status !== 'created');
+            setFailed(bad);
+            if (r.created) onDone(r.created);
+            if (!bad.length) onClose();
+            else setText(bad.map(b => b.name).join('\n'));
+        } catch (err) { setFailed([{ name: err instanceof ApiError ? err.message : 'Could not add', username: '', status: 'name_taken' }]); }
+        finally { setBusy(false); }
+    };
+    return (
+        <Dialog title="Add many users" description="One name per line. Each person chooses their own PIN at first sign-in." onClose={onClose} size="md"
+            footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" type="submit" form="add-many" loading={busy} disabled={!plan.length || tooShort.length > 0}>Add {plan.length || ''} user{plan.length === 1 ? '' : 's'}</Button></>}>
+            <form id="add-many" onSubmit={submit} className="space-y-3 pb-2">
+                <Field label="Names" htmlFor="many-names" hint="Paste from the team list or a chat. Blank lines are skipped.">
+                    <textarea id="many-names" autoFocus rows={6} value={text} onChange={e => { setText(e.target.value); setFailed([]); }}
+                        className="w-full rounded-xl bg-surface border border-line/12 hover:border-line/20 focus:border-brand focus:ring-2 focus:ring-brand/25 outline-none px-3.5 py-2.5 text-[16px] sm:text-[15px] text-fg" />
+                </Field>
+                <Field label="Role for all" htmlFor="many-role"><RoleSelect id="many-role" actor={actor} value={role} onChange={setRole} /></Field>
+                {plan.length > 0 && (
+                    <div className="rounded-xl border border-line/[0.08] overflow-hidden" data-testid="many-preview">
+                        <table className="w-full text-sm">
+                            <thead><tr className="h-9 bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted"><th scope="col" className="px-3 text-left">Name</th><th scope="col" className="px-3 text-left">Signs in as</th></tr></thead>
+                            <tbody>
+                                {plan.map(p => (
+                                    <tr key={p.username} className="h-10 border-t border-line/[0.06]">
+                                        <td className="px-3">{p.name}{p.name.length < 2 && <span className="ml-2 text-xs text-danger">too short</span>}</td>
+                                        <td className="px-3 font-mono text-xs text-fg-muted">{p.username}{p.username !== suggestUsername(p.name, new Set()) && <span className="ml-2 font-sans text-warn">name taken, numbered</span>}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+                {all.skipped.length > 0 && <p className="text-xs text-fg-muted" data-testid="many-skipped">Already users, skipped: {all.skipped.join(', ')}</p>}
+                {failed.length > 0 && (
+                    <div role="alert" className="rounded-xl border border-danger/30 bg-danger/[0.07] px-4 py-2.5 text-sm">
+                        Not added: {failed.map(f => `${f.name}${f.status === 'forbidden' ? ' (only an admin can add admins)' : f.status === 'name_taken' && f.username ? ' (username taken)' : ''}`).join(', ')}
+                    </div>
+                )}
+            </form>
+        </Dialog>
+    );
+}
+
+/** Usernames to hand out (never PINs: they are chosen by each person and stored hashed). */
+function SignInSheet({ users, onClose }: { users: Row[]; onClose: () => void }) {
+    const toast = useToast();
+    const url = typeof window !== 'undefined' ? window.location.origin : '';
+    const lines = users.map(u => `${u.name}: ${u.username}${u.mustSetPin ? ' (new: choose a PIN at first sign-in)' : ''}`);
+    const text = `ThunderScout sign-in\n${url}\nUsername, then your PIN. First time: choose a PIN.\n\n${lines.join('\n')}`;
+    const copy = async () => { await navigator.clipboard.writeText(text); toast({ type: 'success', message: 'Sign-in sheet copied. Paste it in the team chat.' }); };
+    const print = () => {
+        const w = window.open('', '_blank', 'noopener,width=800,height=900');
+        if (!w) return;
+        const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+        w.document.write(`<!doctype html><title>ThunderScout sign-in</title><style>body{font:14px system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 16px;color:#444}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ccc;padding:8px;text-align:left}td.u{font-family:ui-monospace,monospace}</style>
+<h1>ThunderScout sign-in</h1><p>${esc(url)} · sign in with your username, then your PIN. First time: choose a PIN.</p>
+<table><thead><tr><th>Name</th><th>Username</th><th>Role</th></tr></thead><tbody>${users.map(u => `<tr><td>${esc(u.name)}</td><td class="u">${esc(u.username)}</td><td>${esc(ROLE_LABELS[u.role])}</td></tr>`).join('')}</tbody></table>`);
+        w.document.close(); w.focus(); w.print();
+    };
+    return (
+        <Dialog title="Sign-in sheet" description="Usernames for the team. PINs are never shown: each person chooses their own." onClose={onClose} size="md"
+            footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="outline" onClick={print}><PrinterIcon className="w-4 h-4" /> Print</Button><Button variant="primary" onClick={copy}><ClipboardDocumentIcon className="w-4 h-4" /> Copy as text</Button></>}>
+            <div className="pb-2 space-y-2">
+                <p className="text-sm text-fg-muted">{url} · username, then PIN.</p>
+                <div className="rounded-xl border border-line/[0.08] overflow-hidden" data-testid="sign-in-sheet">
+                    <table className="w-full text-sm">
+                        <thead><tr className="h-9 bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted"><th scope="col" className="px-3 text-left">Name</th><th scope="col" className="px-3 text-left">Username</th><th scope="col" className="px-3 text-left hidden sm:table-cell">Status</th></tr></thead>
+                        <tbody>
+                            {users.map(u => (
+                                <tr key={u.id} className="h-10 border-t border-line/[0.06]">
+                                    <td className="px-3">{u.name}</td>
+                                    <td className="px-3 font-mono text-xs">{u.username}</td>
+                                    <td className="px-3 text-xs text-fg-muted hidden sm:table-cell">{u.mustSetPin ? 'chooses a PIN at first sign-in' : 'signed in'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </Dialog>
     );
 }

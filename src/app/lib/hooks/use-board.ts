@@ -14,6 +14,7 @@ export type Board = {
     event: EventSummary; current: string | null;
     totals: { played: number; scouted: number; missing: number; duplicates: number; slotsPlayed: number; present: number };
     rows: BoardRow[];
+    today: string; created: boolean; lastChange: { message: string; at: string } | null;
     missing: { match: string; matchKey: string; station: Station; team: number | undefined; assigned: string | null }[];
 };
 

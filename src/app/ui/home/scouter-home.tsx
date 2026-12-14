@@ -46,7 +46,7 @@ export function ScouterHome() {
                         {loading && !bundle && !noEvent && <SkeletonCards count={2} className="grid-cols-1" />}
                         {bundle && plan && (
                             <>
-                                <ShiftCard plan={plan} timezone={bundle.event.timezone} hasDraft={draftFor} />
+                                <ShiftCard plan={plan} timezone={bundle.event.timezone} hasDraft={draftFor} created={!!bundle.event.assignmentsCreatedAt || bundle.event.isDemo} />
                                 <div className="lg:hidden"><ProgressStrip data={stats} /></div>
                                 {now && <p className="text-xs text-fg-subtle px-1">Field is on {matchLabel(now)}.</p>}
                                 {plan.segments.length > 1 && (

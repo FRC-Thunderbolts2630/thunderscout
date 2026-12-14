@@ -19,7 +19,7 @@ test.describe('admin', () => {
         expect(errors).toEqual([]);
     });
 
-    test('users page: add a user, change the role, toggle presence, reset the PIN', async ({ page, request }) => {
+    test('users page: add a user, change the role, reset the PIN', async ({ page, request }) => {
         await seedEvent(request);
         await loginAs(page, qaName('lead'), { role: 'lead' });
         await page.goto('/admin/scouters');
@@ -34,8 +34,9 @@ test.describe('admin', () => {
         await expect(row).toBeVisible();
         await expect(row).toContainText('PIN not set');
         await row.getByLabel(`Role of ${name}`).selectOption('super_scouter');
-        await row.getByRole('switch', { name: `${name} present` }).click();
-        await expect(row.getByRole('switch', { name: `${name} present` })).toHaveAttribute('aria-checked', 'false');
+        // Users is accounts only: who scouts which day lives on the Assignments page.
+        await expect(row.getByRole('switch')).toHaveCount(0);
+        await expect(page.getByRole('tab', { name: 'Event days' })).toHaveCount(0);
         // The new user picks a PIN; after a reset the PIN is gone again.
         await apiLogin(request, name);
         await page.reload();
@@ -46,4 +47,38 @@ test.describe('admin', () => {
         await page.getByRole('button', { name: 'Reset PIN', exact: true }).click();
         await expect(row).toContainText('PIN not set');
     });
+
+    test('users page: add many from a pasted list, then share the sign-in sheet; Manage has no Export', async ({ page, request }) => {
+        await seedEvent(request);
+        const lead = qaName('lead');
+        await loginAs(page, lead, { role: 'lead' });
+        await page.goto('/admin/scouters');
+        const a = qaName('alpha'), b = qaName('bravo');
+        await page.getByRole('button', { name: 'More actions' }).click();
+        await page.getByRole('menuitem', { name: 'Add many…' }).click();
+        // the lead already has an account: shown as skipped, not created twice
+        await page.getByLabel('Names').fill(`${a}\n\n${b}\n${lead}`);
+        const preview = page.getByTestId('many-preview');
+        await expect(preview.locator('tbody tr')).toHaveCount(2);
+        await expect(preview).toContainText(usernameOf(a));
+        await expect(page.getByTestId('many-skipped')).toContainText(lead);
+        await page.getByRole('button', { name: 'Add 2 users' }).click();
+        for (const n of [a, b]) await expect(page.locator(`[data-testid="scouter-row"][data-scouter="${n}"]`)).toContainText('PIN not set');
+
+        // A lead cannot bulk-create an admin.
+        const res = await (await page.request.post('/api/admin/scouters/bulk', { data: { users: [{ name: qaName('boss2'), username: usernameOf(qaName('boss2')), role: 'admin' }] } })).json();
+        expect(res.results[0].status).toBe('forbidden');
+
+        await page.getByRole('button', { name: 'More actions' }).click();
+        await page.getByRole('menuitem', { name: 'Sign-in sheet' }).click();
+        const sheet = page.getByTestId('sign-in-sheet');
+        await expect(sheet).toContainText(usernameOf(a));
+        await expect(sheet).toContainText(usernameOf(b));
+        await page.keyboard.press('Escape');
+
+        await page.goto('/admin');
+        await expect(page.getByRole('link', { name: /^Export/ })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: /^Assignments/ })).toBeVisible();
+    });
 });
+

@@ -7,13 +7,15 @@ const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const sixty = Array.from({ length: 60 }, (_, i) => match(i + 1, i * 8));
 
 describe('fairAssign', () => {
-    it('fills all six stations with distinct scouters, one station per block', () => {
+    it('fills all six stations with distinct scouters, one alliance side per block', () => {
         const r = fairAssign(sixty, { scouterIds: ids(12) });
         expect(r.assignments).toHaveLength(60 * 6);
         expect(r.openSlots).toBe(0);
         for (const m of sixty) expect(new Set(r.assignments.filter(a => a.matchId === m.id).map(a => a.scouterId)).size).toBe(6);
-        const b1 = r.assignments.filter(a => a.block === 1);
-        for (const id of new Set(b1.map(a => a.scouterId))) expect(new Set(b1.filter(a => a.scouterId === id).map(a => a.station)).size).toBe(1);
+        for (const block of new Set(r.assignments.map(a => a.block))) {
+            const bl = r.assignments.filter(a => a.block === block);
+            for (const id of new Set(bl.map(a => a.scouterId))) expect(new Set(bl.filter(a => a.scouterId === id).map(a => a.station.slice(0, -1))).size).toBe(1);
+        }
     });
 
     it('with 12 scouters everyone alternates: equal load, never two blocks in a row', () => {
@@ -59,5 +61,54 @@ describe('fairAssign', () => {
     it('a long pause starts a new block', () => {
         const withLunch = Array.from({ length: 8 }, (_, i) => match(i + 1, i * 8 + (i >= 3 ? 90 : 0)));
         expect(fairAssign(withLunch, { scouterIds: ids(12) }).blocks).toBe(2);
+    });
+
+    describe('variety: each scouter sees many different robots', () => {
+        // A realistic qualification schedule: 36 teams, 72 matches, each team plays 12 (seeded, reproducible).
+        const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+        const schedule = (n: number, teams: number, seed = 7) => {
+            const r = rng(seed); const out: Match[] = [];
+            const all = Array.from({ length: teams }, (_, i) => i < teams - 1 ? 1000 + i : 2630);
+            for (let i = 0; i < n; i++) {
+                const pool = [...all].sort(() => r() - 0.5).slice(0, 6);
+                out.push({ ...match(i + 1, i * 8), redTeams: pool.slice(0, 3), blueTeams: pool.slice(3) });
+            }
+            return out;
+        };
+        const quals = schedule(72, 36);
+        const pairs = (as: { scouterId: number; matchId: number; station: string }[], ms: Match[]) => {
+            const byId = new Map(ms.map(m => [m.id, m]));
+            const c = new Map<string, number>();
+            for (const a of as) { const m = byId.get(a.matchId)!; const team = a.station.startsWith('red') ? m.redTeams[Number(a.station[a.station.length - 1]) - 1] : m.blueTeams[Number(a.station[a.station.length - 1]) - 1]; const k = `${a.scouterId}:${team}`; c.set(k, (c.get(k) ?? 0) + 1); }
+            return c;
+        };
+
+        it('nobody scouts the same team much more often than needed', () => {
+            for (const n of [6, 9, 12]) {
+                const r = fairAssign(quals, { scouterIds: ids(n), ourTeam: 2630 });
+                const counts = [...pairs(r.assignments, quals).values()];
+                // each scouter has ~72*6/n slots over 36 teams: the unavoidable minimum is ceil(slots/36).
+                // Rare outliers are allowed (greedy per match); with 6 scouters nobody rests, so a few more.
+                const floor = Math.ceil(Math.max(...r.loads.map(l => l.slots)) / 36);
+                expect(Math.max(...counts), `${n} scouters`).toBeLessThanOrEqual(floor + 2);
+                expect(counts.filter(c => c > floor + 1).length / counts.length, `${n} scouters`).toBeLessThanOrEqual(n <= 6 ? 0.05 : 0.01);
+                const slots = Math.max(...r.loads.map(l => l.slots));
+                expect(Math.min(...r.loads.map(l => l.distinctTeams)), `${n} scouters`).toBeGreaterThanOrEqual(Math.min(34, Math.floor(slots * 0.6)));
+            }
+        });
+
+        it('spreads our team across scouters and never gives it to the same scouter twice in a row', () => {
+            const r = fairAssign(quals, { scouterIds: ids(9), ourTeam: 2630 });
+            const ours = r.assignments.filter(a => { const m = quals.find(x => x.id === a.matchId)!; const t = a.station.startsWith('red') ? m.redTeams : m.blueTeams; return t[Number(a.station.slice(-1)) - 1] === 2630; })
+                .sort((x, y) => x.matchId - y.matchId);
+            for (let i = 1; i < ours.length; i++) expect(ours[i].scouterId).not.toBe(ours[i - 1].scouterId);
+            expect(new Set(ours.map(a => a.scouterId)).size).toBeGreaterThanOrEqual(Math.min(9, ours.length - 1));
+        });
+
+        it('counts teams already scouted before a rebuild', () => {
+            const r = fairAssign(quals.slice(0, 5), { scouterIds: [1, 2, 3, 4, 5, 6], priorTeams: new Map([[1, [quals[0].redTeams[0], quals[0].redTeams[0]]]]) });
+            const first = r.assignments.find(a => a.matchId === 1 && a.station === 'red1');
+            expect(first?.scouterId).not.toBe(1);
+        });
     });
 });

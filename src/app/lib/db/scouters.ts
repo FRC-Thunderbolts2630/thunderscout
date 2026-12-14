@@ -6,8 +6,8 @@ import { must, mustRow, rowToScouter } from './rows';
 const COLS = 'id, name, username, role, active, present, must_set_pin, locked_until, last_seen_at';
 
 /** Display name → a username suggestion: "Noa Levi" → "noa.levi". */
-export const slugUsername = (name: string) =>
-    name.trim().toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/^\.+|\.+$/g, '') || 'user';
+export { slugUsername } from '@/app/lib/usernames';
+import { slugUsername } from '@/app/lib/usernames';
 
 export async function listScouters(opts: { activeOnly?: boolean } = {}): Promise<Scouter[]> {
     let q = getSupabase().from('scouters').select(COLS).order('name');

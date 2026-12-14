@@ -22,7 +22,7 @@ function useMinutesUntil(iso: string | null | undefined) {
 const fmtCountdown = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m` : `${min} min`);
 
 /** The scouter's status right now: scouting, get ready, on break (with countdown) or done. */
-export function ShiftCard({ plan, timezone, hasDraft }: { plan: ShiftPlan; timezone?: string | null; hasDraft?: (matchKey: string, station: string) => boolean }) {
+export function ShiftCard({ plan, timezone, hasDraft, created = true }: { plan: ShiftPlan; timezone?: string | null; hasDraft?: (matchKey: string, station: string) => boolean; /** false until the lead created the assignments */ created?: boolean }) {
     const s = plan.status;
     const nextIso = s.kind === 'soon' || s.kind === 'break' ? s.slot.match.predictedTime ?? s.slot.match.scheduledTime : null;
     const minutes = useMinutesUntil(nextIso);
@@ -35,7 +35,7 @@ export function ShiftCard({ plan, timezone, hasDraft }: { plan: ShiftPlan; timez
                     <span className="flex w-11 h-11 items-center justify-center rounded-xl bg-brand/15"><CheckBadgeIcon className="w-6 h-6 text-brand" aria-hidden="true" /></span>
                     <div className="min-w-0">
                         <h2 className="font-display text-lg font-bold tracking-tight">{s.kind === 'none' ? 'No assignments yet' : 'Shift complete'}</h2>
-                        <p className="text-sm text-fg-muted">{s.kind === 'none' ? 'A scouting lead assigns matches. Meanwhile, every robot you scout earns XP.' : 'Nice work. Scout any match for bonus XP, or help with pit scouting.'}</p>
+                        <p className="text-sm text-fg-muted">{s.kind === 'none' ? (created ? 'You have no matches at this event. Every robot you scout still earns XP.' : 'Your matches appear here when the scouting lead creates the assignments. Meanwhile, every robot you scout earns XP.') : 'Nice work. Scout any match for bonus XP, or help with pit scouting.'}</p>
                     </div>
                 </div>
                 <Link href="/scout" className="focus-ring mt-4 inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-brand text-on-brand font-semibold text-sm hover:bg-[#3ad571]"><ClipboardDocumentCheckIcon className="w-5 h-5" /> Pick any match</Link>

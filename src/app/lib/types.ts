@@ -38,6 +38,8 @@ export type EventSummary = {
     tbaSyncedAt: string | null;
     statboticsSyncedAt: string | null;
     match13SyncedAt: string | null;
+    /** When the lead pressed "Create assignments"; automatic rebuilds only run after that. */
+    assignmentsCreatedAt: string | null;
     teamCount?: number;
     matchCount?: number;
     reportCount?: number;

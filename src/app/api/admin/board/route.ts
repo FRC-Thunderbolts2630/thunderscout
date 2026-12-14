@@ -12,6 +12,10 @@ import { applyDemoClock } from '@/app/lib/bundle';
 import { isPlayed } from '@/app/lib/schedule';
 import { matchLabel } from '@/app/lib/types';
 import { scoutsMatches } from '@/app/lib/auth/permissions';
+import { listRoster } from '@/app/lib/db/roster';
+import { listDaysOff } from '@/app/lib/db/availability';
+import { lastAssignChange } from '@/app/lib/db/sync-log';
+import { dayKey } from '@/app/lib/assignments/generate';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +25,13 @@ export async function GET() {
         await requireCap('manageScouting');
         const event = await getActiveEvent();
         if (!event) return jsonError('No active event.', 404, { reason: 'no_event' });
-        const [raw, assignments, reportsAll, scouters] = await Promise.all([listMatches(event.id), listAssignments(event.id), listMatchReports(event.id, { excludeVoid: true }), listScouters()]);
+        const [raw, assignments, reportsAll, scouters, roster, daysOff, lastChange] = await Promise.all([
+            listMatches(event.id), listAssignments(event.id), listMatchReports(event.id, { excludeVoid: true }), listScouters(),
+            listRoster(event.id), listDaysOff(event.id), lastAssignChange(event.id),
+        ]);
+        const today = dayKey(new Date().toISOString(), event.timezone) ?? '';
+        // Scouting today: on the event's roster and not off today.
+        const scoutingToday = (id: number) => roster.has(id) && !daysOff.get(id)?.has(today);
         const matches = applyDemoClock(event, raw.filter(m => !m.isStale));
         const visible = new Set(matches.filter(m => !(event.isDemo && event.demoNowOrdinal !== null && m.ordinal > event.demoNowOrdinal)).map(m => m.key));
         const reports = reportsAll.filter(r => visible.has(r.matchKey));
@@ -29,12 +39,12 @@ export async function GET() {
         const coverage = computeCoverage(matches, assignments, reports, names);
         const per = new Map(coverage.scouters.map(s => [s.scouterId, s]));
         const assigned = new Set(assignments.map(a => a.scouterId));
-        const rows = scouters.filter(s => assigned.has(s.id) || (s.active && s.present && scoutsMatches(s.role))).map(s => {
+        const rows = scouters.filter(s => assigned.has(s.id) || (s.active && scoutingToday(s.id) && scoutsMatches(s.role))).map(s => {
             const plan = shiftPlan({ matches, assignments }, s.id);
             const st = plan.status;
             const slot = st.kind === 'now' || st.kind === 'soon' || st.kind === 'break' ? st.slot : null;
             return {
-                scouterId: s.id, name: s.name, role: s.role, present: s.present,
+                scouterId: s.id, name: s.name, role: s.role, present: scoutingToday(s.id),
                 status: st.kind, matchesAway: st.kind === 'soon' || st.kind === 'break' ? st.matchesAway : 0,
                 minutesAway: st.kind === 'soon' || st.kind === 'break' ? st.minutesAway : null,
                 next: slot ? { label: matchLabel(slot.match), station: slot.station, team: slot.team, at: timeOf(slot.match) } : null,
@@ -45,8 +55,8 @@ export async function GET() {
         const missing = coverage.rows.flatMap(r => r.slots.filter(s => s.status === 'missing').map(s => ({ match: matchLabel(r.match), matchKey: r.match.key, station: s.station, team: s.team, assigned: s.assigned?.name ?? null }))).slice(-12).reverse();
         return NextResponse.json({
             event, current: current ? matchLabel(current) : null,
-            totals: { ...coverage.totals, slotsPlayed: coverage.totals.played * 6, present: scouters.filter(s => s.active && s.present && scoutsMatches(s.role)).length },
-            rows, missing,
+            totals: { ...coverage.totals, slotsPlayed: coverage.totals.played * 6, present: scouters.filter(s => s.active && scoutingToday(s.id) && scoutsMatches(s.role)).length },
+            rows, missing, today, created: !!event.assignmentsCreatedAt, lastChange,
         });
     } catch (e) {
         return authErrorResponse(e) ?? serverError(e, 'Could not load the scouting board.');

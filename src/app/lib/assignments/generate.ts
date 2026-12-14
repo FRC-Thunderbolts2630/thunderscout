@@ -1,5 +1,5 @@
 import type { Match, Station } from '@/app/lib/types';
-import { STATIONS } from '@/app/lib/types';
+import { STATIONS, teamAtStation } from '@/app/lib/types';
 
 /*
  * Fair automatic assignment. The schedule is cut into blocks (default 5 matches; a new block also
@@ -8,8 +8,12 @@ import { STATIONS } from '@/app/lib/types';
  *   1. nobody works a third block in a row while someone rested is available,
  *   2. fewest slots so far first (equal load),
  *   3. then whoever has rested longest (equal breaks).
- * A crew member keeps one station for the whole block. Locked slots (set by hand) and skipped
- * matches (played or already scouted) are never touched.
+ * A crew member keeps one alliance side (red or blue: one side of the stands) for the whole block.
+ * Within that side, every match seats the three scouters on the three robots so that each scouter
+ * sees as many different robots as possible: the cost of a seat is how often that scouter has
+ * already scouted that team (our own team counts double, so it rotates across scouters), plus a
+ * little for the team they scouted in the previous match. Locked slots (set by hand) and skipped
+ * matches (played or already scouted) are never touched, but count in the history.
  */
 
 export type FairOptions = {
@@ -27,13 +31,37 @@ export type FairOptions = {
     includePlayoffs?: boolean;
     /** Day key of a match (event timezone); a change of day starts a new block. */
     dayOf?: (match: Match) => string | null;
+    /** Our team: repeats on it cost double, so it is spread across scouters. */
+    ourTeam?: number;
+    /** Teams each scouter already scouted (skipped matches), so variety holds across a rebuild. */
+    priorTeams?: Map<number, number[]>;
 };
 
 export type GeneratedAssignment = { matchId: number; station: Station; scouterId: number; block: number };
-export type ScouterLoad = { scouterId: number; slots: number; blocks: number; longestRun: number };
+export type ScouterLoad = { scouterId: number; slots: number; blocks: number; longestRun: number; distinctTeams: number; maxSameTeam: number };
 export type FairResult = { assignments: GeneratedAssignment[]; loads: ScouterLoad[]; blocks: number; openSlots: number };
 
 const timeMs = (m: Match) => { const t = m.predictedTime ?? m.scheduledTime; return t ? new Date(t).getTime() : null; };
+
+/** Cheapest way to seat `people` on `seats` (at most 3 each, so brute force is exact). Fills min(people, seats) seats. */
+function bestSeating(people: number[], seats: Station[], cost: (id: number, s: Station) => number): Map<Station, number> {
+    let best: Map<Station, number> = new Map(), bestCost = Infinity;
+    const fill = Math.min(people.length, seats.length);
+    const go = (si: number, used: Set<number>, cur: Map<Station, number>, c: number, placed: number) => {
+        if (c >= bestCost) return;
+        if (si === seats.length) { if (placed === fill) { bestCost = c; best = new Map(cur); } return; }
+        // leave this seat empty only when there are more seats than people
+        if (seats.length - si > fill - placed) go(si + 1, used, cur, c, placed);
+        for (const id of people) {
+            if (used.has(id)) continue;
+            used.add(id); cur.set(seats[si], id);
+            go(si + 1, used, cur, c + cost(id, seats[si]), placed + 1);
+            used.delete(id); cur.delete(seats[si]);
+        }
+    };
+    go(0, new Set(), new Map(), 0, 0);
+    return best;
+}
 
 export function fairAssign(matches: Match[], opts: FairOptions): FairResult {
     const blockSize = Math.max(1, opts.blockSize ?? 5);
@@ -58,7 +86,14 @@ export function fairAssign(matches: Match[], opts: FairOptions): FairResult {
 
     const load = new Map<number, number>(opts.scouterIds.map(id => [id, opts.priorLoad?.get(id) ?? 0]));
     const blocksWorked = new Map<number, number>(), run = new Map<number, number>(), longest = new Map<number, number>(), lastBlock = new Map<number, number>();
-    const stationOf = new Map<number, number>();
+    const sideOf = new Map<number, 'red' | 'blue'>();
+    const lastTeam = new Map<number, number | undefined>(), lastStation = new Map<number, Station>();
+    const seen = new Map<number, Map<number, number>>();
+    const see = (id: number, team: number | undefined) => {
+        if (team === undefined) return;
+        const m = seen.get(id) ?? new Map<number, number>(); m.set(team, (m.get(team) ?? 0) + 1); seen.set(id, m);
+    };
+    for (const [id, teams] of opts.priorTeams ?? []) for (const t of teams) see(id, t);
     const assignments: GeneratedAssignment[] = [];
     let openSlots = 0;
 
@@ -74,26 +109,68 @@ export function fairAssign(matches: Match[], opts: FairOptions): FairResult {
             || (x - y));
         const crew = order.slice(0, 6);
 
-        // One station per crew member for the block: keep last block's station when it is free.
-        const seat = new Map<number, number>(); // station index -> scouter
-        const waiting: number[] = [];
-        for (const id of crew) { const pref = stationOf.get(id); if (pref !== undefined && !seat.has(pref)) seat.set(pref, id); else waiting.push(id); }
-        for (let si = 0; si < 6 && waiting.length; si++) if (!seat.has(si)) seat.set(si, waiting.shift()!);
-        for (const [si, id] of seat) stationOf.set(id, si);
+        // Seat cost: repeats of a team cost a lot (our team double), the team they scouted in the
+        // previous match a bit more (our team much more), changing station a tiny bit.
+        const seatCost = (id: number, m: Match, s: Station, seenMap: Map<number, Map<number, number>>, last: Map<number, number | undefined>) => {
+            const team = teamAtStation(m, s);
+            if (team === undefined) return 0;
+            const ours = team === opts.ourTeam;
+            const times = seenMap.get(id)?.get(team) ?? 0;
+            return times * (ours ? 20 : 10) + (last.get(id) === team ? (ours ? 60 : 8) : 0) + (lastStation.get(id) === s ? 0 : 0.1);
+        };
+        // Seat one block for a given red/blue split; returns the seats and the total cost (pure, works on copies).
+        const seatBlock = (side: Map<number, 'red' | 'blue'>, commit: boolean) => {
+            const seenMap = commit ? seen : new Map([...seen].map(([k, v]) => [k, new Map(v)]));
+            const last = commit ? lastTeam : new Map(lastTeam);
+            const bump = (id: number, team: number | undefined) => { if (team === undefined) return; const mm = seenMap.get(id) ?? new Map<number, number>(); mm.set(team, (mm.get(team) ?? 0) + 1); seenMap.set(id, mm); };
+            let total = 0;
+            const out: GeneratedAssignment[] = [];
+            for (const m of block) {
+                const lockedHere = new Map<Station, number>();
+                STATIONS.forEach(st => { const id = locked.get(`${m.id}:${st}`); if (id !== undefined) lockedHere.set(st, id); });
+                for (const [st, id] of lockedHere) { bump(id, teamAtStation(m, st)); last.set(id, teamAtStation(m, st)); }
+                const busy = new Set(lockedHere.values());
+                for (const color of ['red', 'blue'] as const) {
+                    const seats = STATIONS.filter(st => st.startsWith(color) && !lockedHere.has(st));
+                    const people = crew.filter(id => side.get(id) === color && !busy.has(id) && available(id, m));
+                    const seating = bestSeating(people, seats, (id, st) => seatCost(id, m, st, seenMap, last));
+                    for (const st of seats) {
+                        const id = seating.get(st);
+                        if (id === undefined) continue;
+                        total += seatCost(id, m, st, seenMap, last);
+                        out.push({ matchId: m.id, station: st, scouterId: id, block: bi + 1 });
+                        bump(id, teamAtStation(m, st)); last.set(id, teamAtStation(m, st));
+                        if (commit) lastStation.set(id, st);
+                    }
+                }
+            }
+            return { out, total };
+        };
+
+        // Which crew members sit on the red side for this block: try every split (at most 20) and keep the
+        // one with the fewest repeats; staying on last block's side is a small bonus (no walking around).
+        const splits: Map<number, 'red' | 'blue'>[] = [];
+        const redCount = Math.min(3, Math.ceil(crew.length / 2));
+        const choose = (start: number, picked: number[]) => {
+            if (picked.length === redCount) { splits.push(new Map(crew.map(id => [id, picked.includes(id) ? 'red' : 'blue'] as const))); return; }
+            for (let i = start; i < crew.length; i++) choose(i + 1, [...picked, crew[i]]);
+        };
+        if (crew.length > 0) choose(0, []); else splits.push(new Map());
+        let bestSide = splits[0], bestTotal = Infinity;
+        for (const sp of splits) {
+            if ([...sp.values()].filter(v => v === 'blue').length > 3) continue;
+            const moves = crew.filter(id => sideOf.has(id) && sideOf.get(id) !== sp.get(id)).length;
+            const t = seatBlock(sp, false).total + moves * 3;
+            if (t < bestTotal) { bestTotal = t; bestSide = sp; }
+        }
+        for (const [id, sd] of bestSide) sideOf.set(id, sd);
+        const { out } = seatBlock(bestSide, true);
 
         const worked = new Set<number>(pinned);
-        for (const m of block) {
-            const lockedHere = new Set<number>();
-            STATIONS.forEach(s => { const id = locked.get(`${m.id}:${s}`); if (id !== undefined) lockedHere.add(id); });
-            STATIONS.forEach((station, si) => {
-                if (locked.has(`${m.id}:${station}`)) { const id = locked.get(`${m.id}:${station}`)!; load.set(id, (load.get(id) ?? 0) + 1); return; }
-                const id = seat.get(si);
-                if (id === undefined || lockedHere.has(id) || !available(id, m)) { openSlots++; return; }
-                assignments.push({ matchId: m.id, station, scouterId: id, block: bi + 1 });
-                load.set(id, (load.get(id) ?? 0) + 1);
-                worked.add(id);
-            });
-        }
+        for (const m of block) STATIONS.forEach(st => { const id = locked.get(`${m.id}:${st}`); if (id !== undefined) load.set(id, (load.get(id) ?? 0) + 1); });
+        for (const a of out) { assignments.push(a); load.set(a.scouterId, (load.get(a.scouterId) ?? 0) + 1); worked.add(a.scouterId); }
+        const seated = new Set(out.map(a => `${a.matchId}:${a.station}`));
+        for (const m of block) for (const st of STATIONS) if (!locked.has(`${m.id}:${st}`) && !seated.has(`${m.id}:${st}`)) openSlots++;
         for (const id of opts.scouterIds) {
             if (worked.has(id)) {
                 const r = (lastBlock.get(id) === bi - 1 ? run.get(id) ?? 0 : 0) + 1;
@@ -103,7 +180,10 @@ export function fairAssign(matches: Match[], opts: FairOptions): FairResult {
         }
     });
 
-    const loads = opts.scouterIds.map(id => ({ scouterId: id, slots: (load.get(id) ?? 0) - (opts.priorLoad?.get(id) ?? 0), blocks: blocksWorked.get(id) ?? 0, longestRun: longest.get(id) ?? 0 }));
+    const loads = opts.scouterIds.map(id => {
+        const teams = [...(seen.get(id)?.values() ?? [])];
+        return { scouterId: id, slots: (load.get(id) ?? 0) - (opts.priorLoad?.get(id) ?? 0), blocks: blocksWorked.get(id) ?? 0, longestRun: longest.get(id) ?? 0, distinctTeams: teams.length, maxSameTeam: teams.length ? Math.max(...teams) : 0 };
+    });
     return { assignments, loads, blocks: blocks.length, openSlots };
 }
 
