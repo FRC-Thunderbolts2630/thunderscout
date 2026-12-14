@@ -109,18 +109,35 @@ export async function cleanupQa(request: APIRequestContext) {
 
 const ACTIVE_FILE = path.join(__dirname, '..', 'test-results', '.active-event.json');
 
-/** Remember which event was active before the suite, so teardown can put it back. */
-export async function rememberActiveEvent(request: APIRequestContext) {
+type EventRow = { id: number; key: string; name: string };
+const isQaEvent = (e: EventRow) => e.key.startsWith(QA_PREFIX) || e.name.startsWith(QA_PREFIX);
+
+async function listEvents(request: APIRequestContext): Promise<{ events: EventRow[]; activeEventId: number | null } | null> {
     const res = await request.get('/api/admin/events');
-    if (!res.ok()) return;
-    const { activeEventId } = await res.json();
-    fs.mkdirSync(path.dirname(ACTIVE_FILE), { recursive: true });
-    fs.writeFileSync(ACTIVE_FILE, JSON.stringify({ activeEventId }));
+    return res.ok() ? res.json() : null;
 }
 
+/**
+ * Remember which event was active before the suite, so teardown can put it back.
+ * Never remembers a QA event: when a run starts while one is still active (an aborted
+ * or overlapping run), the event remembered by that earlier run is kept instead.
+ */
+export async function rememberActiveEvent(request: APIRequestContext) {
+    const data = await listEvents(request);
+    if (!data) return;
+    const active = data.events.find(e => e.id === data.activeEventId);
+    if (active && isQaEvent(active)) return;
+    fs.mkdirSync(path.dirname(ACTIVE_FILE), { recursive: true });
+    fs.writeFileSync(ACTIVE_FILE, JSON.stringify({ activeEventId: active?.id ?? null }));
+}
+
+/** Put the remembered event back, only if it still exists and is not a QA event. */
 export async function restoreActiveEvent(request: APIRequestContext) {
-    try {
-        const { activeEventId } = JSON.parse(fs.readFileSync(ACTIVE_FILE, 'utf8'));
-        if (activeEventId) await request.put(`/api/admin/events/${activeEventId}`, { data: { setActive: true } });
-    } catch { /* nothing remembered */ }
+    let activeEventId: number | null = null;
+    try { ({ activeEventId } = JSON.parse(fs.readFileSync(ACTIVE_FILE, 'utf8'))); } catch { return; /* nothing remembered */ }
+    if (!activeEventId) return;
+    const data = await listEvents(request);
+    const target = data?.events.find(e => e.id === activeEventId);
+    if (!target || isQaEvent(target)) return;
+    await request.put(`/api/admin/events/${activeEventId}`, { data: { setActive: true } });
 }
