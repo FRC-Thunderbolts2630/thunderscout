@@ -25,6 +25,15 @@ The checks live in the repo; this skill decides which to run and how to read the
 - rule references: `references/review-rules.md`, `references/design-rules.md`; routing table in
   `references/routing.md`; failure classification in `references/failure-triage.md`.
 
+## When it runs (the user's decision: not after every change)
+- After every turn that edits source, the Stop hook runs only the quick gate (lint, typecheck, unit;
+  5-15 s, cached) and blocks the turn only when it fails.
+- This full QA takes 5-10 minutes (targeted) to 15-25 minutes (full mode), so it runs per feature,
+  before the work is committed: the PreToolUse hook (`scripts/pre-commit-qa.sh`) holds a `git commit` /
+  `gh pr create` that contains UI/API files this QA has not reviewed, and asks for it. Tests, docs and
+  config-only commits pass. `[skip qa]` in the command (or `SKIP_QA_GATE=1`) commits anyway.
+- Full mode before a PR, a deploy or a competition.
+
 ## Ground rules
 - Local database only. `.env.local` must point at the local stack (`http://127.0.0.1:54321`);
   production values live in `.env.prod.local`. Preflight refuses otherwise.
@@ -76,7 +85,11 @@ The checks live in the repo; this skill decides which to run and how to read the
    changed): `NEXT_DIST_DIR=.next-qa pnpm build` (separate dist so a running `pnpm dev` survives).
 8. **Cleanup.** `bash .claude/skills/thunderscout-qa/scripts/qa-leftovers.sh` (expect none;
    `--delete` removes `__qa__` leftovers from an aborted run).
-9. **Report** in the format below. Then stop; do not fix findings unless the user asks (they decide
+9. **Record the review.** When the verdict is `ready` (or the user accepted the findings), run
+   `bash .claude/skills/thunderscout-qa/scripts/mark-qa-done.sh`: it records the exact version of each
+   changed UI/API file, so the pre-commit hook lets a commit of those versions through. Editing a file
+   afterwards needs a new review. Skip this when the verdict is `issues found` or `broken`.
+10. **Report** in the format below. Then stop; do not fix findings unless the user asks (they decide
    whether a "tests encode the old rule" finding means updating tests or reverting).
 
 ## Report format

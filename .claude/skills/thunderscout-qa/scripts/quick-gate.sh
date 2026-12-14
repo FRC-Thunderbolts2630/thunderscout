@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # ThunderScout quick gate: lint + typecheck + unit tests after a Claude turn that edited source.
+# Blocks the turn only when the gate fails. The full /thunderscout-qa is requested before a commit or
+# PR instead (scripts/pre-commit-qa.sh), not after every turn: it takes 5-25 minutes.
 # Runs as a Claude Code Stop hook (JSON on stdin) or by hand / from the skill with --force.
 # Never runs e2e, never reads .env files. Disable with SKIP_QA_GATE=1.
 set -u
@@ -86,14 +88,9 @@ if [ $FAILED = 1 ]; then
   echo $((BLOCKS + 1)) >"$BLOCKS_FILE"; exit 2
 fi
 
-# --- success -------------------------------------------------------------------------------------
+# --- success: no nag. The full /thunderscout-qa is asked for before a commit or PR (pre-commit-qa.sh).
 echo ok >"$GATE/result"; echo 0 >"$BLOCKS_FILE"
-if [ -n "$UIAPI" ] && [ $STOP_ACTIVE = 0 ] && [ $FORCE = 0 ]; then
-  LIST=$(printf '%s\n' "$UIAPI" | head -5 | tr '\n' ' ' | sed 's/ $//; s/"/\\"/g')
-  MORE=$(( $(printf '%s\n' "$UIAPI" | wc -l) - 5 )); [ $MORE -gt 0 ] && LIST="$LIST (+$MORE more)"
-  printf '{"decision":"block","reason":"quick gate passed (%s). UI/API code changed: %s. Run /thunderscout-qa to review this change (it scopes e2e, review and screenshots to what changed)."}\n' "$LINE" "$LIST"
-  exit 0
-fi
 echo "quick-gate ok — $N source file(s) changed — $LINE"
+[ -n "$UIAPI" ] && echo "UI/API code changed: /thunderscout-qa will be asked for before it is committed."
 [ $VERBOSE = 1 ] && echo "logs: $GATE/last/"
 exit 0

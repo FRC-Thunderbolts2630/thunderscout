@@ -15,7 +15,7 @@ analytics, match strategy, admin tooling. Same design system and Supabase projec
 ## Commands
 - `pnpm dev` · `pnpm build` · `pnpm lint` · `pnpm typecheck` · `pnpm test` (vitest) · `pnpm test:e2e` (Playwright, port 3123, real Supabase, `__qa__` fixtures)
 - `pnpm db:push` applies `supabase/migrations` (link once with `supabase link`).
-- QA on every change: a Stop hook (`.claude/settings.json`) runs `quick-gate.sh` (lint, typecheck, unit; cached) after turns that edit source and asks for `/thunderscout-qa` when UI/API/game code changed or the gate fails. The `thunderscout-qa` skill scopes e2e, rule review and screenshots to the diff. `SKIP_QA_GATE=1` silences the hook. Local Supabase stack: `npx supabase start`; `.env.local` points at it, production values in `.env.prod.local`.
+- QA: a Stop hook (`.claude/settings.json`) runs `quick-gate.sh` (lint, typecheck, unit; cached, seconds) after turns that edit source and blocks only when it fails. The full `/thunderscout-qa` (5-25 min: e2e, rule review, screenshots scoped to the diff) runs per feature before committing: a PreToolUse hook (`pre-commit-qa.sh`) holds `git commit` / `gh pr create` with UI/API files it has not reviewed (`mark-qa-done.sh` records reviewed versions; `[skip qa]` or `SKIP_QA_GATE=1` to bypass). Full mode before a PR, deploy or competition. Local Supabase stack: `npx supabase start`; `.env.local` points at it, production values in `.env.prod.local`.
 - Docs: `docs/adding-a-season.md`, `docs/deploy.md`.
 
 ## Conventions
