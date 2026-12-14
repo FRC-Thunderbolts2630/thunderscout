@@ -8,7 +8,7 @@ import { listDaysOff } from '@/app/lib/db/availability';
 import { listExcluded } from '@/app/lib/db/roster';
 import { OUR_TEAM } from '@/app/lib/our-team';
 import { teamAtStation } from '@/app/lib/types';
-import { getSetting } from '@/app/lib/db/settings';
+import { getActiveEventId, getSetting } from '@/app/lib/db/settings';
 import { logSync } from '@/app/lib/db/sync-log';
 import { getSupabase } from '@/app/lib/supabase-server';
 import { applyDemoClock } from '@/app/lib/bundle';
@@ -123,7 +123,7 @@ export async function resetAssignments(eventId: number): Promise<{ removed: numb
 /** Fire-and-forget wrapper for routes: a failed rebalance must never fail the user's action. */
 export async function autoAssignActive(why: string): Promise<void> {
     try {
-        const id = await getSetting<number | null>('active_event_id', null);
+        const id = await getActiveEventId();
         if (id) await autoAssign(id, why);
     } catch (e) { console.error('auto-assign failed', e); }
 }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { authErrorResponse, requireCap } from '@/app/lib/auth/session';
 import { jsonError, parseBody, serverError } from '@/app/lib/api-helpers';
 import { deleteEvent, getEvent, updateEvent } from '@/app/lib/db/events';
-import { getActiveEventId, setSetting } from '@/app/lib/db/settings';
+import { clearSetting, getActiveEventId, getTeamActiveEventId, setSetting } from '@/app/lib/db/settings';
 import { listSyncLog } from '@/app/lib/db/sync-log';
 import { updateEventSchema } from '../schema';
 
@@ -43,9 +43,10 @@ export async function DELETE(_r: Request, { params }: { params: Promise<{ id: st
     try {
         await requireCap('manageEvent');
         const id = Number((await params).id);
-        const active = await getActiveEventId();
+        // Compare with the team-wide setting: a test's per-request event must never clear it.
+        const active = await getTeamActiveEventId();
         await deleteEvent(id);
-        if (active === id) await setSetting('active_event_id', null);
+        if (active === id) await clearSetting('active_event_id');
         return new NextResponse(null, { status: 204 });
     } catch (e) {
         return authErrorResponse(e) ?? serverError(e, 'Could not delete the event.');

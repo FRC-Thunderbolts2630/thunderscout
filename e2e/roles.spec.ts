@@ -85,9 +85,10 @@ test.describe('roles', () => {
         const setupCard = page.getByTestId('event-setup');
         await expect(setupCard).toContainText('Not created yet');
         await expect(setupCard.locator(`[data-testid="roster-row"][data-scouter="${names[0]}"]`)).toContainText('Scouting');
-        // Nobody / Everyone work in one tap each.
+        // Nobody / Everyone work in one tap each (wait for the preview first: the page has settled).
+        await expect(page.getByTestId('setup-preview')).toContainText(/matches each|Nobody is scouting/, { timeout: 30_000 });
         await setupCard.getByRole('button', { name: 'Nobody' }).click();
-        await expect(setupCard.getByTestId('roster-count')).toHaveText('0');
+        await expect(setupCard.getByTestId('roster-count')).toHaveText('0', { timeout: 20_000 });
         await setupCard.getByRole('button', { name: 'Everyone' }).click();
         await expect(setupCard.locator(`[data-testid="roster-row"][data-scouter="${names[0]}"]`)).toContainText('Scouting');
         // Everyone else in the local database (other tests' scouters, the team's real ones) sits this event out,

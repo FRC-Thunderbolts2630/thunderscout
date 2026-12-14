@@ -1,6 +1,7 @@
 import 'server-only';
 import { getSupabase } from '@/app/lib/supabase-server';
 import { must } from './rows';
+import { qaActiveEventOverride } from '@/app/lib/qa-event';
 
 export type SettingKey = 'active_event_id' | 'scouting_open' | 'include_flagged' | 'auto_assign' | 'assign_block_size';
 
@@ -19,4 +20,15 @@ export async function setSetting(key: SettingKey, value: unknown): Promise<void>
     must(await getSupabase().from('settings').upsert({ key, value, updated_at: new Date().toISOString() }), `settings.${key}`);
 }
 
-export const getActiveEventId = () => getSetting<number | null>('active_event_id', null);
+/** Remove a setting (back to its default). The settings table does not accept a null value. */
+export async function clearSetting(key: SettingKey): Promise<void> {
+    must(await getSupabase().from('settings').delete().eq('key', key), `settings.${key}`);
+}
+
+/** The team-wide active event, ignoring a test's per-request event. Use it before changing the setting. */
+export const getTeamActiveEventId = () => getSetting<number | null>('active_event_id', null);
+
+/** The active event: the team-wide setting, or in tests the request's own __qa__ event (lib/qa-event.ts). */
+export async function getActiveEventId(): Promise<number | null> {
+    return (await qaActiveEventOverride()) ?? getTeamActiveEventId();
+}

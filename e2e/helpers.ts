@@ -57,6 +57,7 @@ export async function ensureUser(request: APIRequestContext, name: string, opts:
 /** Sign in through the UI as `name` with the given role (default scouter): username, then PIN (chosen on first login). */
 export async function loginAs(page: Page, name: string, opts: LoginOpts = {}) {
     await ensureUser(page.request, name, opts);
+    await useQaEvent(page.request);   // before sign-in: the page it lands on loads the event at once
     await page.goto('/login');
     await page.getByLabel('Username').fill(usernameOf(name));
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -74,9 +75,24 @@ export async function loginAs(page: Page, name: string, opts: LoginOpts = {}) {
     await expect(page).toHaveURL(/\/($|\?)/);
 }
 
+/*
+ * The test's own event. Tests never switch the team-wide active event (people use the same local
+ * database while tests run); instead each browser / request context gets the cookie ts_qa_event
+ * (server: lib/qa-event.ts), so only the test sees its __qa__ event as the active one.
+ */
+let qaEventId: number | null = null;
+export function setQaEvent(id: number | null) { qaEventId = id; }
+/** Apply the current test event to a signed-in context (no-op before any event was seeded). */
+export async function useQaEvent(ctx: APIRequestContext) {
+    if (qaEventId === null) return;
+    const res = await ctx.post('/api/qa/event', { data: { eventId: qaEventId } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+}
+
 /** API session cookie for request-level tests, as `name` with the given role. */
 export async function apiLogin(request: APIRequestContext, name: string, opts: LoginOpts = {}) {
     await ensureUser(request, name, opts);
+    await useQaEvent(request);
     const deviceId = crypto.randomUUID();
     const username = usernameOf(name);
     const res = await request.post('/api/auth/login', { data: { username, pin: QA_PIN, deviceId } });

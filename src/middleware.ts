@@ -3,8 +3,9 @@ import { SESSION_COOKIE, verifySession } from '@/app/lib/auth/jwt';
 import { requiredCap } from '@/app/lib/routes';
 import { can } from '@/app/lib/auth/permissions';
 
-// Public: login, auth API, health, cron, service worker, manifest, icons, offline page.
-const PUBLIC = [/^\/login$/, /^\/api\/auth\//, /^\/api\/health$/, /^\/api\/cron\//, /^\/sw\.js$/, /^\/manifest\.webmanifest$/, /^\/offline\.html$/, /^\/icons\//, /^\/icon\.png$/];
+// Public: login, auth API, health, cron, service worker, manifest, icons, offline page, and the
+// test-only per-browser event switch (/api/qa/event: refuses outside tests, see lib/qa-event.ts).
+const PUBLIC = [/^\/login$/, /^\/api\/auth\//, /^\/api\/qa\/event$/, /^\/api\/health$/, /^\/api\/cron\//, /^\/sw\.js$/, /^\/manifest\.webmanifest$/, /^\/offline\.html$/, /^\/icons\//, /^\/icon\.png$/];
 
 export async function middleware(request: NextRequest) {
     const { pathname, search } = request.nextUrl;
