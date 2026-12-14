@@ -7,6 +7,7 @@ import { metrics, rpTargets, summaryCards } from './metrics';
 import { exportColumns, extendedColumns } from './export';
 import { external } from './external';
 import { simulate } from './simulate';
+import { strategyHints } from './strategy';
 import { AUTO_SECONDS, TELEOP_SECONDS } from './scoring';
 
 export const game2026: GameConfig<MatchAnswers, Derived2026> = {
@@ -45,5 +46,6 @@ export const game2026: GameConfig<MatchAnswers, Derived2026> = {
         return flags;
     },
     matchSeconds: { auto: AUTO_SECONDS, teleop: TELEOP_SECONDS },
+    strategyHints,
     simulate,
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aggregateEvent, dedupeReports } from './aggregate';
-import { predictMatch } from './prediction';
+import { predictMatch, predictMatchExternal } from './prediction';
 import { computeSpr } from './spr';
 import { ema, normalCdf, percentile, sd, solveLinear } from './stats';
 import { game2026 } from '@/game/2026';
@@ -56,6 +56,37 @@ describe('prediction', () => {
         expect(p.pRed).toBeGreaterThan(0.99);
         expect(p.red.mean).toBeCloseTo(247.5);
         expect(p.rp.red.energized).toBeGreaterThan(0.99);
+    });
+
+    it('gives a team with no reports the event median instead of 0', () => {
+        const reports = [1, 2, 3, 4, 5].flatMap(t => [report(t, 'q1', 1, 60), report(t, 'q2', 2, 62)]);
+        const p = predictMatch(aggregateEvent(dedupeReports(reports, k => Number(k.slice(1)), false), game2026), game2026, [1, 2, 3], [4, 5, 99]);
+        expect(p.missing).toEqual([99]);
+        expect(p.blue.perTeam.find(x => x.team === 99)!.mean).toBeCloseTo(61);
+        expect(p.pRed).toBeCloseTo(0.5, 5);
+    });
+});
+
+describe('external prediction (EPA + xP)', () => {
+    const ext = (epa?: number, xp?: number, xVar?: number) => ({
+        ...(epa !== undefined ? { statbotics: { epa_total: epa, epa_sd: 20 } } : {}),
+        ...(xp !== undefined ? { match13: { xp, ...(xVar !== undefined ? { xVar } : {}) } } : {}),
+    });
+
+    it('averages EPA and xP per robot and sums the alliance', () => {
+        const p = predictMatchExternal({ 1: ext(100, 120, 400), 2: ext(80), 3: ext(undefined, 60), 4: ext(50, 50), 5: ext(50, 50), 6: ext(50, 50) }, game2026, [1, 2, 3], [4, 5, 6])!;
+        expect(p.red.mean).toBeCloseTo(110 + 80 + 60);
+        expect(p.blue.mean).toBeCloseTo(150);
+        expect(p.red.perTeam[0].sd).toBeCloseTo(20); // sqrt(xVar)
+        expect(p.sources).toEqual({ epa: 5, xp: 5 });
+        expect(p.pRed).toBeGreaterThan(0.9);
+    });
+
+    it('lets a robot with neither rating borrow the median, and returns null with no ratings at all', () => {
+        const p = predictMatchExternal({ 1: ext(90), 2: ext(90), 3: ext(90), 4: ext(90), 5: ext(90) }, game2026, [1, 2, 3], [4, 5, 6])!;
+        expect(p.missing).toEqual([6]);
+        expect(p.pRed).toBeCloseTo(0.5, 5);
+        expect(predictMatchExternal({}, game2026, [1, 2, 3], [4, 5, 6])).toBeNull();
     });
 });
 

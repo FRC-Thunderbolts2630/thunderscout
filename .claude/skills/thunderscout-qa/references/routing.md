@@ -18,7 +18,7 @@ The `phone` Playwright project is added whenever the scout spec is selected (one
 | `src/app/ui/form/**` | form | scout | phone-pregame…phone-review, pitform |
 | `src/app/ui/scout/**`, `(app)/scout/**` | scout | scout | scout, phone-home, uploads, phone-* form stages |
 | `src/app/ui/pit/**`, `(app)/pit/**` | pit (no e2e; note) | none | pit, pitform |
-| `src/app/ui/analytics/**`, `ui/table/**`, `(app)/{teams,matches,drive-team,compare}/**` | analytics-ui | admin | teams, team, matches, preview, drive |
+| `src/app/ui/analytics/**`, `ui/table/**`, `(app)/{teams,matches,drive-team,compare}/**` | analytics-ui | admin, match | teams, team, matches, preview, drive |
 | `src/app/ui/admin/<x>-admin.tsx`, `(app)/admin/<x>/page.tsx` | admin-ui | admin | that page; `admin/page.tsx`→admin; `admin/layout.tsx`→all admin pages |
 | `src/app/ui/shell/**`, `(app)/layout.tsx`, `src/app/layout.tsx`, `providers.tsx` | shell | ALL | home, phone-home, settings, admin, scout |
 | other `(app)/**/page.tsx` | pages | auth | home / settings / phone-home |
@@ -47,3 +47,9 @@ home, scout, matches, teams, team (2630), drive, pit, pitform (2630), admin, eve
 
 ## Coverage gaps worth knowing
 No e2e for: pit scouting, QR handoff/scan, compare, picklist placeholder, match preview page, scout/submitted deep link, and the API routes assignments/*, coverage, reports/[id], recompute, relink, settings, spr, sync, analytics/*, export/*, photos/*, pit, scouters, cron/sync. Those areas are screenshot-plus-manual; say so under "Skipped and why".
+
+## Responsive (desktop and phone)
+Any change to UI code (`src/app/ui/**`, `(app)/**`, `(auth)/**`, `globals.css`, `tailwind.config.ts`) adds
+`e2e/responsive.spec.ts` with both projects, and every desktop screenshot target gets its phone twin
+`phone-<name>` (390×844). The phone project also runs whenever a spec with `@phone` tests is selected
+(auth, scout, roles, analytics, match, responsive).

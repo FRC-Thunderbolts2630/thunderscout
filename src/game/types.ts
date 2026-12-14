@@ -131,6 +131,17 @@ export type ExternalKeyMap = Record<string, { source: keyof ExternalStats; candi
 
 export type SoftFlagContext = { activeSeconds?: number };
 
+/** A tip for the drive team before a match, from scouting and pit data. */
+export type StrategyHint = { tone: 'warn' | 'info'; text: string };
+export type StrategyContext = {
+    ourTeam: number;
+    /** Our alliance, us included. */
+    ours: readonly number[];
+    opponents: readonly number[];
+    aggs: Record<number, TeamAggregate | null | undefined>;
+    pits: Record<number, Answers | null | undefined>;
+};
+
 export type GameConfig<A extends Answers = Answers, D extends Derived = Derived> = {
     year: number;
     name: string;
@@ -158,6 +169,8 @@ export type GameConfig<A extends Answers = Answers, D extends Derived = Derived>
     extendedExportColumns?: readonly ExportColumn[];
     external: ExternalKeyMap;
     softFlags: (answers: A, derived: D, ctx: SoftFlagContext) => string[];
+    /** Optional pre-match tips for the drive team (match page). */
+    strategyHints?: (ctx: StrategyContext) => StrategyHint[];
     matchSeconds: { auto: number; teleop: number };
     /** Simulated per-team profile for demo mode (see lib/demo). */
     simulate: (profile: SimProfile, rng: () => number) => A;
