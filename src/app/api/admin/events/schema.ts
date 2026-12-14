@@ -32,7 +32,7 @@ export const updateEventSchema = z.object({
 
 export const syncSchema = z.object({
     eventId: z.number().int().positive(),
-    parts: z.array(z.enum(['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics'])).min(1),
+    parts: z.array(z.enum(['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics', 'match13'])).min(1),
 });
 
 export const manualScheduleSchema = z.object({

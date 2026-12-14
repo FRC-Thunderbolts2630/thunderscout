@@ -16,6 +16,7 @@ export const rowToEvent = (r: Record<string, any>): EventSummary => ({
     sourceEventKey: r.source_event_key ?? null,
     tbaSyncedAt: r.tba_synced_at ?? null,
     statboticsSyncedAt: r.statbotics_synced_at ?? null,
+    match13SyncedAt: r.match13_synced_at ?? null,
 });
 
 export const rowToMatch = (r: Record<string, any>): Match => ({

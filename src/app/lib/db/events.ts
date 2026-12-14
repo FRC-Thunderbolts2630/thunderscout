@@ -4,7 +4,7 @@ import type { EventSummary, Team } from '@/app/lib/types';
 import { must, mustRow, rowToEvent } from './rows';
 import { getActiveEventId } from './settings';
 
-const COLS = 'id, key, name, year, start_date, end_date, timezone, source, is_demo, demo_now_ordinal, source_event_key, tba_synced_at, statbotics_synced_at';
+const COLS = 'id, key, name, year, start_date, end_date, timezone, source, is_demo, demo_now_ordinal, source_event_key, tba_synced_at, statbotics_synced_at, match13_synced_at';
 
 export async function listEvents(): Promise<EventSummary[]> {
     const rows = must(await getSupabase().from('events').select(COLS).order('start_date', { ascending: false, nullsFirst: false }).order('id', { ascending: false }), 'events');
@@ -57,12 +57,13 @@ export async function upsertEvent(e: EventUpsert): Promise<EventSummary> {
     return rowToEvent(r);
 }
 
-export async function updateEvent(id: number, patch: Partial<{ name: string; demoNowOrdinal: number | null; tbaSyncedAt: string; statboticsSyncedAt: string; startDate: string | null; endDate: string | null; timezone: string | null }>): Promise<void> {
+export async function updateEvent(id: number, patch: Partial<{ name: string; demoNowOrdinal: number | null; tbaSyncedAt: string; statboticsSyncedAt: string; match13SyncedAt: string; startDate: string | null; endDate: string | null; timezone: string | null }>): Promise<void> {
     const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (patch.name !== undefined) row.name = patch.name;
     if (patch.demoNowOrdinal !== undefined) row.demo_now_ordinal = patch.demoNowOrdinal;
     if (patch.tbaSyncedAt !== undefined) row.tba_synced_at = patch.tbaSyncedAt;
     if (patch.statboticsSyncedAt !== undefined) row.statbotics_synced_at = patch.statboticsSyncedAt;
+    if (patch.match13SyncedAt !== undefined) row.match13_synced_at = patch.match13SyncedAt;
     if (patch.startDate !== undefined) row.start_date = patch.startDate;
     if (patch.endDate !== undefined) row.end_date = patch.endDate;
     if (patch.timezone !== undefined) row.timezone = patch.timezone;

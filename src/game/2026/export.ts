@@ -63,4 +63,5 @@ export const extendedColumns: readonly ExportColumn[] = [
     { header: 'Contributed Points', value: c => stat(c, 'contributedPoints') },
     { header: 'Matches Scouted', value: c => c.agg?.n ?? 0 },
     { header: 'Consistency', value: c => (c.agg ? round(c.agg.consistency) : '') },
+    { header: 'Match13 xP', value: c => ext(c, 'xpTotal'), externalKey: 'xpTotal' },
 ];

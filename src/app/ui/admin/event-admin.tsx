@@ -20,7 +20,7 @@ type EventsResponse = { events: EventSummary[]; activeEventId: number | null; tb
 type SyncResult = { part: string; status: 'ok' | 'error' | 'skipped'; rows?: number; message?: string };
 type SyncLogEntry = { id: number; kind: string; status: 'ok' | 'error'; message: string | null; rows: number | null; startedAt: string };
 
-const PARTS = ['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics'] as const;
+const PARTS = ['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics', 'match13'] as const;
 
 export function EventAdmin() {
     const toast = useToast();
@@ -144,11 +144,12 @@ export function EventAdmin() {
                                             <Pill tone="muted"><span className="tabular-nums font-semibold text-fg">{e.reportCount ?? 0}</span> reports</Pill>
                                             <Pill tone={e.tbaSyncedAt ? 'muted' : 'warn'} title={e.tbaSyncedAt ?? ''}>TBA {fmtRelative(e.tbaSyncedAt)}</Pill>
                                             <Pill tone="muted" title={e.statboticsSyncedAt ?? ''}>EPA {fmtRelative(e.statboticsSyncedAt)}</Pill>
+                                            <Pill tone="muted" title={e.match13SyncedAt ?? ''}>xP {fmtRelative(e.match13SyncedAt)}</Pill>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         {!active && <Button size="sm" variant="outline" onClick={() => setActive(e)}><CheckCircleIcon className="w-4 h-4" /> Set active</Button>}
-                                        {e.source === 'tba' && !e.isDemo && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => sync(e)} title="Sync schedule, results, rankings and EPA"><ArrowPathIcon className="w-4 h-4" /> Sync</Button>}
+                                        {e.source === 'tba' && !e.isDemo && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => sync(e)} title="Sync schedule, results, rankings, EPA and xP"><ArrowPathIcon className="w-4 h-4" /> Sync</Button>}
                                         {e.source === 'manual' && <Button size="sm" variant="secondary" onClick={() => setSchedule(e)}><TableCellsIcon className="w-4 h-4" /> Schedule</Button>}
                                         {(e.isDemo || e.source === 'manual') && <Button size="sm" variant="secondary" loading={busyId === e.id} onClick={() => simulate(e)} title="Generate simulated scouting data"><SparklesIcon className="w-4 h-4" /> Simulate</Button>}
                                         <IconButton label="Sync log" size="sm" onClick={() => showLog(e)}><ClockIcon className="w-4 h-4" /></IconButton>

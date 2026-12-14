@@ -28,7 +28,7 @@ import { fmtNum, fmtPct, fmtInt } from '@/app/lib/format';
 
 const ICONS = { trophy: TrophyIcon, bolt: BoltIcon, rocket: RocketLaunchIcon, shield: ShieldCheckIcon, 'arrow-up': ArrowUpIcon };
 
-type Row = { team: number; nickname: string | null; agg: TeamAggregate | undefined; rank: number | undefined; epa: number | undefined; opr: number | undefined };
+type Row = { team: number; nickname: string | null; agg: TeamAggregate | undefined; rank: number | undefined; epa: number | undefined; xp: number | undefined; opr: number | undefined };
 
 export function TeamsTable() {
     const router = useRouter();
@@ -53,6 +53,7 @@ export function TeamsTable() {
                 team: t.number, nickname: t.nickname, agg: aggs.get(t.number),
                 rank: readExternal(ext, game.external.rank ?? { source: 'rankings', candidates: ['rank'] }),
                 epa: readExternal(ext, game.external.epaTotal ?? { source: 'statbotics', candidates: ['epa_total'] }),
+                xp: readExternal(ext, game.external.xpTotal ?? { source: 'match13', candidates: ['xp'] }),
                 opr: readExternal(ext, game.external.tbaOpr ?? { source: 'oprs', candidates: ['opr'] }),
             };
         }).filter(r => { const q = query.trim().toLowerCase(); return !q || String(r.team).includes(q) || (r.nickname ?? '').toLowerCase().includes(q); });
@@ -72,6 +73,7 @@ export function TeamsTable() {
             ...metricCols,
             { key: 'consistency', label: 'Consistency', width: 112, value: r => (r.agg ? r.agg.consistency : null), format: v => fmtPct(v) },
             { key: 'epa', label: 'EPA', value: r => r.epa, format: fmtNum },
+            { key: 'xp', label: 'xP', value: r => r.xp, format: fmtNum },
             { key: 'opr', label: 'OPR', value: r => r.opr, format: fmtNum },
         ];
     }, [game, mode, allMetrics]);
@@ -121,7 +123,7 @@ export function TeamsTable() {
                                     </MenuButton>
                                 </div>
                             </div>
-                            {data.reportCount === 0 && <div className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-2.5 text-sm">No scouting data yet. Rank, EPA and OPR come from The Blue Alliance and Statbotics.</div>}
+                            {data.reportCount === 0 && <div className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-2.5 text-sm">No scouting data yet. Rank, EPA, xP and OPR come from The Blue Alliance, Statbotics and match13.</div>}
                             {rows.length === 0 ? <EmptyState compact icon={UsersIcon} title="No teams" description="Sync the event or paste a schedule first." /> : (
                                 <div className="flex-1 min-h-0">
                                     <HeatTable columns={columns} rows={rows} rowKey={r => r.team} heatmap={heatmap} compact={compact} ariaLabel="Teams" defaultSort={{ key: game.predictionMetric, dir: 'desc' }}

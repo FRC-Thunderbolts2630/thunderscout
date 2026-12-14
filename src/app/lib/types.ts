@@ -37,6 +37,7 @@ export type EventSummary = {
     sourceEventKey: string | null;
     tbaSyncedAt: string | null;
     statboticsSyncedAt: string | null;
+    match13SyncedAt: string | null;
     teamCount?: number;
     matchCount?: number;
     reportCount?: number;

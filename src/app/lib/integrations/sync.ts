@@ -6,11 +6,12 @@ import { upsertExternal } from '@/app/lib/db/external';
 import { logSync } from '@/app/lib/db/sync-log';
 import * as tba from './tba';
 import * as statbotics from './statbotics';
+import * as match13 from './match13';
 import { autoAssign } from '@/app/lib/assignments/auto-assign';
 
-export type SyncPart = 'event' | 'teams' | 'matches' | 'rankings' | 'oprs' | 'coprs' | 'statbotics';
-export const ALL_PARTS: SyncPart[] = ['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics'];
-export const RESULT_PARTS: SyncPart[] = ['matches', 'rankings', 'oprs', 'coprs', 'statbotics'];
+export type SyncPart = 'event' | 'teams' | 'matches' | 'rankings' | 'oprs' | 'coprs' | 'statbotics' | 'match13';
+export const ALL_PARTS: SyncPart[] = ['event', 'teams', 'matches', 'rankings', 'oprs', 'coprs', 'statbotics', 'match13'];
+export const RESULT_PARTS: SyncPart[] = ['matches', 'rankings', 'oprs', 'coprs', 'statbotics', 'match13'];
 
 export type SyncResult = { part: SyncPart; status: 'ok' | 'error' | 'skipped'; rows?: number; message?: string };
 
@@ -46,7 +47,7 @@ export async function syncEvent(eventId: number, parts: SyncPart[]): Promise<Syn
     if (event.source === 'manual' && !event.isDemo) return parts.map(part => ({ part, status: 'skipped', message: 'Manual event: nothing to sync' }));
     const key = sourceKeyOf(event);
     const results: SyncResult[] = [];
-    let touchedTba = false, touchedStatbotics = false;
+    let touchedTba = false, touchedStatbotics = false, touchedMatch13 = false;
 
     for (const part of parts) {
         const startedAt = new Date().toISOString();
@@ -112,6 +113,10 @@ export async function syncEvent(eventId: number, parts: SyncPart[]): Promise<Syn
                     rows = await upsertExternal(eventId, 'statbotics', byTeam); touchedStatbotics = true;
                     break;
                 }
+                case 'match13': {
+                    rows = await upsertExternal(eventId, 'match13', await match13.getEventTeamStats(key)); touchedMatch13 = true;
+                    break;
+                }
             }
             results.push({ part, status: 'ok', rows });
             await logSync({ kind: `sync_${part}`, eventId, status: 'ok', rows, startedAt });
@@ -125,5 +130,6 @@ export async function syncEvent(eventId: number, parts: SyncPart[]): Promise<Syn
     const now = new Date().toISOString();
     if (touchedTba) await updateEvent(eventId, { tbaSyncedAt: now });
     if (touchedStatbotics) await updateEvent(eventId, { statboticsSyncedAt: now });
+    if (touchedMatch13) await updateEvent(eventId, { match13SyncedAt: now });
     return results;
 }

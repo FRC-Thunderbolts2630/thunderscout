@@ -3,10 +3,10 @@ import { getSupabase } from '@/app/lib/supabase-server';
 import type { ExternalStats } from '@/game/types';
 import { must } from './rows';
 
-export type ExternalSource = 'tba_rankings' | 'tba_oprs' | 'tba_coprs' | 'statbotics';
+export type ExternalSource = 'tba_rankings' | 'tba_oprs' | 'tba_coprs' | 'statbotics' | 'match13';
 
 const FIELD: Record<ExternalSource, keyof ExternalStats> = {
-    tba_rankings: 'rankings', tba_oprs: 'oprs', tba_coprs: 'coprs', statbotics: 'statbotics',
+    tba_rankings: 'rankings', tba_oprs: 'oprs', tba_coprs: 'coprs', statbotics: 'statbotics', match13: 'match13',
 };
 
 export async function upsertExternal(eventId: number, source: ExternalSource, byTeam: Record<number, Record<string, unknown>>): Promise<number> {

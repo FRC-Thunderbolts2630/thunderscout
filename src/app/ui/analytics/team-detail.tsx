@@ -41,11 +41,12 @@ export function TeamDetail({ team }: { team: number }) {
     const links = [
         { label: 'The Blue Alliance', href: `https://www.thebluealliance.com/team/${team}` },
         { label: 'Statbotics', href: `https://www.statbotics.io/team/${team}` },
-        { label: 'Match13', href: `https://www.match13.com/team/${team}` },
+        { label: 'Match13', href: `https://www.match13.com/team/${team}${data ? `?year=${data.event.year}` : ''}` },
     ];
     const title = <span className="flex items-center gap-2"><span className="font-display font-extrabold tabular-nums">{team}</span>{data?.team.nickname && <span className="text-fg-muted font-normal truncate">{data.team.nickname}</span>}</span>;
     const rank = data && game ? readExternal(data.external, game.external.rank ?? { source: 'rankings', candidates: ['rank'] }) : undefined;
     const epa = data && game ? readExternal(data.external, game.external.epaTotal ?? { source: 'statbotics', candidates: ['epa_total'] }) : undefined;
+    const xp = data && game ? readExternal(data.external, game.external.xpTotal ?? { source: 'match13', candidates: ['xp'] }) : undefined;
     const rec = (data?.external.rankings as { record?: { wins: number; losses: number; ties: number } } | undefined)?.record;
 
     const tiles = game && agg ? [
@@ -70,7 +71,7 @@ export function TeamDetail({ team }: { team: number }) {
     return (
         <div className="flex flex-col h-full">
             <PageHeader title={title} back={{ href: '/teams', label: 'Teams' }}
-                status={<span className="hidden sm:flex items-center gap-1.5">{rank !== undefined && <Pill tone="muted">Rank {rank}</Pill>}{rec && <Pill tone="muted">{rec.wins}-{rec.losses}-{rec.ties}</Pill>}{team === session?.ourTeam && <Tag tone="brand">Us</Tag>}</span>}
+                status={<span className="hidden sm:flex items-center gap-1.5">{rank !== undefined && <Pill tone="muted">Rank {rank}</Pill>}{rec && <Pill tone="muted">{rec.wins}-{rec.losses}-{rec.ties}</Pill>}{xp !== undefined && <Pill tone="muted" title="match13 expected points">xP {fmtNum(xp)}</Pill>}{team === session?.ourTeam && <Tag tone="brand">Us</Tag>}</span>}
                 menuItems={links.map(l => ({ label: l.label, icon: ArrowTopRightOnSquareIcon, onSelect: () => window.open(l.href, '_blank', 'noopener') }))} />
             <PageBody>
                 <div className="max-w-6xl w-full mx-auto space-y-4">
@@ -78,7 +79,7 @@ export function TeamDetail({ team }: { team: number }) {
                     {!data && !error && <SkeletonCards count={6} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" />}
                     {data && game && (
                         <>
-                            {!agg && <div className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-2.5 text-sm">No match reports for {team} yet{epa !== undefined ? ` · EPA ${fmtNum(epa)}` : ''}.</div>}
+                            {!agg && <div className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-2.5 text-sm">No match reports for {team} yet{epa !== undefined ? ` · EPA ${fmtNum(epa)}` : ''}{xp !== undefined ? ` · xP ${fmtNum(xp)}` : ''}.</div>}
                             {agg && <div className="flex justify-end -mb-1"><StatModeControl value={mode} onChange={setMode} /></div>}
                             {agg && (
                                 <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-2.5 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">

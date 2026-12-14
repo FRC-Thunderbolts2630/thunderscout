@@ -96,6 +96,7 @@ export type ExternalStats = {
     oprs?: Record<string, unknown>;
     coprs?: Record<string, unknown>;
     statbotics?: Record<string, unknown>;
+    match13?: Record<string, unknown>;
 };
 
 export type ExportContext = {
