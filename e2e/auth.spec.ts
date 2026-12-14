@@ -26,6 +26,8 @@ test.describe('auth', () => {
         await page.getByRole('button', { name: 'Sign out' }).click();
         await page.getByRole('button', { name: 'Sign out' }).last().click();
         await expect(page).toHaveURL(/\/login/);
+        // Sign-out is a full page load: typing before it hydrates would be reset by React.
+        await page.waitForLoadState('load');
         await page.getByLabel('Username').fill(usernameOf(name));
         await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByLabel('PIN', { exact: true }).fill('9999');

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { ArrowRightStartOnRectangleIcon, UserIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
@@ -9,7 +8,7 @@ import { Button } from '@/app/ui/primitives/button';
 import { Field, TextInput } from '@/app/ui/primitives/field';
 import { Pill } from '@/app/ui/primitives/pill';
 import { useToast } from '@/app/ui/primitives/toast';
-import { useSession } from '@/app/lib/auth/use-session';
+import { useSession, clearCachedSession } from '@/app/lib/auth/use-session';
 import { useConfirm } from '@/app/ui/primitives/confirm';
 import { api, ApiError } from '@/app/lib/client-api';
 import { isStaff } from '@/app/lib/auth/permissions';
@@ -19,22 +18,29 @@ const digits = (v: string) => v.replace(/\D/g, '');
 const pinProps = { type: 'password', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 12 } as const;
 
 export default function SettingsPage() {
-    const router = useRouter();
     const toast = useToast();
-    const { session, setSession } = useSession();
+    const { session } = useSession();
     const confirm = useConfirm();
     const [current, setCurrent] = useState('');
     const [next, setNext] = useState('');
     const [repeat, setRepeat] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [signingOut, setSigningOut] = useState(false);
     const min = session && isStaff(session.role) ? 6 : 4;
 
     const signOut = async () => {
         if (!(await confirm({ title: 'Sign out?', message: 'Reports still waiting to upload stay on this device and upload after you sign in again.', confirmLabel: 'Sign out' }))) return;
-        await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-        setSession(null);
-        router.replace('/login');
+        setSigningOut(true);
+        // Clearing the httpOnly cookie needs the server, but a slow or dead venue network must not keep the
+        // user stuck here: give it a few seconds (keepalive lets it finish after we leave), then go anyway.
+        const logout = api('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => {});
+        await Promise.race([logout, new Promise(resolve => setTimeout(resolve, 4000))]);
+        // Only the cached copy is cleared: setSession(null) would start a client redirect to /login that the
+        // reload below then interrupts, wiping anything already typed there. The full page load is the one
+        // navigation, and it drops every bit of the previous user's in-memory state (shared phones).
+        clearCachedSession();
+        window.location.replace('/login');
     };
 
     const changePin = async (e: React.FormEvent) => {
@@ -64,7 +70,7 @@ export default function SettingsPage() {
                             </div>
                             {session && <Pill tone={isStaff(session.role) ? 'brand' : 'muted'} dot testId="role-pill">{ROLE_LABELS[session.role]}</Pill>}
                         </div>
-                        <Button variant="ghost" onClick={signOut}><ArrowRightStartOnRectangleIcon className="w-4 h-4" /> Sign out</Button>
+                        <Button variant="ghost" onClick={signOut} loading={signingOut}><ArrowRightStartOnRectangleIcon className="w-4 h-4" /> Sign out</Button>
                     </Card>
                     <Card className="p-4">
                         <form onSubmit={changePin} className="space-y-3">

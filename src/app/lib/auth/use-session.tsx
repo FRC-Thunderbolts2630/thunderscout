@@ -24,6 +24,9 @@ const writeCache = (s: Session | null) => {
     try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* ignore */ }
 };
 
+/** Forget the cached session without re-rendering, for a sign-out that ends in a full page load. */
+export const clearCachedSession = () => writeCache(null);
+
 /**
  * Mirrors the httpOnly session cookie so the UI knows who is signed in, even
  * offline (the cached copy is used until /api/auth/me answers).
