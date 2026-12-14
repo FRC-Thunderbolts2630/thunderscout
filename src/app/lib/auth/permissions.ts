@@ -25,8 +25,8 @@ export const can = (role: Role | undefined | null, cap: Cap): boolean => !!role 
 /** Staff roles get longer PINs and shorter sessions. */
 export const isStaff = (role: Role) => role === 'lead' || role === 'strategy' || role === 'admin';
 
-/** Roles the automatic assignment puts on matches. */
-export const scoutsMatches = (role: Role) => role === 'scouter' || role === 'super_scouter';
+/** Roles that get match assignments (the user's decision: scouters only; super scouters have their own job). */
+export const scoutsMatches = (role: Role) => role === 'scouter';
 
 /**
  * Lead and admin manage users alike, with one safeguard: only an admin may touch an admin

@@ -42,7 +42,7 @@ describe('permissions', () => {
         expect(canManageUser('admin', 'admin', 'scouter')).toBe(true);
         expect(canManageUser('strategy', 'scouter')).toBe(false);
     });
-    it('only scouters and super scouters are auto-assigned', () => {
-        expect(['scouter', 'super_scouter', 'lead', 'strategy', 'admin'].filter(r => scoutsMatches(r as never))).toEqual(['scouter', 'super_scouter']);
+    it('only scouters get match assignments', () => {
+        expect(['scouter', 'super_scouter', 'lead', 'strategy', 'admin'].filter(r => scoutsMatches(r as never))).toEqual(['scouter']);
     });
 });

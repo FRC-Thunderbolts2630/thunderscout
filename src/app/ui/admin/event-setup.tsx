@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { SparklesIcon, ArrowPathIcon, CheckCircleIcon, UserGroupIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
+import { SparklesIcon, ArrowPathIcon, ArrowUturnLeftIcon, CheckCircleIcon, UserGroupIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button } from '@/app/ui/primitives/button';
 import { Tag } from '@/app/ui/primitives/pill';
@@ -10,13 +10,13 @@ import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { useToast } from '@/app/ui/primitives/toast';
 import { useConfirm } from '@/app/ui/primitives/confirm';
 import { api } from '@/app/lib/client-api';
-import { can } from '@/app/lib/auth/permissions';
 import { fmtTime } from '@/app/lib/format';
-import { ROLE_LABELS, type EventSummary, type Role } from '@/app/lib/types';
+import type { EventSummary, Role } from '@/app/lib/types';
 
 export type Setup = {
     event: EventSummary; days: string[]; matchesPerDay: Record<string, number>; auto: boolean; blockSize: number;
-    scouts: { id: number; name: string; role: Role }[]; roster: number[]; daysOff: Record<number, string[]>;
+    /** Scouters (role scouter); everyone scouts every day unless taken off (`excluded`) or off that day. */
+    scouts: { id: number; name: string; role: Role }[]; excluded: number[]; daysOff: Record<number, string[]>;
     slots: Record<number, Record<string, number>>; created: boolean; matchCount: number;
     lastChange: { message: string; at: string } | null;
 };
@@ -27,7 +27,8 @@ const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en
 
 /**
  * The lead's event setup, top of the Assignments page:
- *   1. who scouts this event and on which days (one-day scouters included),
+ *   1. who scouts this event and on which days: every scouter is here every day by default; tap a day
+ *      to mark it off (one-day scouters: tap the other days),
  *   2. how many matches in a row before a break, with a live preview,
  *   3. "Create assignments": every scouter gets their matches; later changes rebuild automatically.
  */
@@ -48,7 +49,9 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
     }, []);
     useEffect(() => { load().then(() => setLoadError(null)).catch(e => setLoadError((e as Error).message)); }, [load]);
 
-    const roster = useMemo(() => new Set(s?.roster ?? []), [s]);
+    const excluded = useMemo(() => new Set(s?.excluded ?? []), [s]);
+    const isOn = useCallback((id: number) => !excluded.has(id), [excluded]);
+    const hereOn = useCallback((id: number, day: string) => isOn(id) && !(s?.daysOff[id] ?? []).includes(day), [isOn, s]);
     const refreshPreview = useCallback(async (size: number) => {
         if (!s) return;
         const seq = ++previewSeq.current;
@@ -67,16 +70,18 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
             if (r.rebuild.ran) { toast({ type: 'info', message: `Assignments updated: ${r.rebuild.summary}.` }); onChanged(); }
         } catch (e) { toast({ type: 'error', message: (e as Error).message }); load(); }
     };
-    const toggleScout = (id: number) => save({ scouterIds: [id], scouting: !roster.has(id) });
-    const toggleDay = (id: number, day: string) => {
-        if (!s) return;
-        if (!roster.has(id)) { save({ scouterIds: [id], scouting: true }).then(() => save({ scouterId: id, daysOff: s.days.filter(d => d !== day) })); return; }
-        const off = new Set(s.daysOff[id] ?? []);
-        if (off.has(day)) off.delete(day); else off.add(day);
-        if (off.size === s.days.length) { save({ scouterIds: [id], scouting: false }).then(() => save({ scouterId: id, daysOff: [] })); return; }
-        save({ scouterId: id, daysOff: [...off] });
+    // One request per tap; the server works out the rest (so quick taps never mix states).
+    const toggleScout = (id: number) => save({ scouterIds: [id], scouting: !isOn(id) });
+    const toggleDay = (id: number, day: string) => save({ scouterId: id, day, here: !hereOn(id, day) });
+    const everyone = (on: boolean) => s && s.scouts.length > 0 && save({ scouterIds: s.scouts.map(x => x.id), scouting: on });
+    const startOver = async () => {
+        if (!s || !(await confirm({ title: 'Start over?', message: 'Removes the automatic assignments of matches that are not played or scouted yet, and goes back to "not created". Cells you set by hand stay. Scouters see no matches until you create the assignments again.', confirmLabel: 'Start over' }))) return;
+        try {
+            const r = await api<{ removed: number }>('/api/admin/assignments/rebalance', { body: { eventId: s.event.id, reset: true } });
+            toast({ type: 'success', message: `Started over: ${r.removed} automatic slots removed.` });
+            await load(); onChanged();
+        } catch (e) { toast({ type: 'error', message: (e as Error).message }); }
     };
-    const everyone = (on: boolean) => s && save({ scouterIds: s.scouts.map(x => x.id), scouting: on });
 
     const create = async () => {
         if (!s) return;
@@ -95,9 +100,9 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
             ? <div role="alert" className="rounded-xl border border-danger/30 bg-danger/[0.07] px-4 py-3 text-sm text-red-400">Could not load the event setup: {loadError}</div>
             : <SkeletonRows rows={4} height={48} />;
     }
-    const scouting = s.scouts.filter(x => roster.has(x.id));
+    const scouting = s.scouts.filter(x => isOn(x.id));
     const loads = new Map((preview?.loads ?? []).map(l => [l.scouterId, l]));
-    const pl = (preview?.loads ?? []).filter(l => roster.has(l.scouterId) && l.slots > 0);
+    const pl = (preview?.loads ?? []).filter(l => isOn(l.scouterId) && l.slots > 0);
     const slotsRange = pl.length ? [Math.min(...pl.map(l => l.slots)), Math.max(...pl.map(l => l.slots))] : null;
     const teamsRange = pl.length ? [Math.min(...pl.map(l => l.distinctTeams)), Math.max(...pl.map(l => l.distinctTeams))] : null;
     const maxSame = pl.length ? Math.max(...pl.map(l => l.maxSameTeam)) : 0;
@@ -111,10 +116,13 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                     <p className="mt-1 text-sm text-fg-muted">
                         {s.created
                             ? <>Assignments are live. Changes here update them automatically.{s.lastChange && <span className="block text-xs text-fg-subtle mt-0.5" data-testid="last-change">Last update {fmtTime(s.lastChange.at, s.event.timezone)} · {s.lastChange.message}</span>}</>
-                            : 'Pick who scouts and on which days, choose the rotation, then create the assignments.'}
+                            : 'Every scouter is here every day. Tap a day to mark it off, choose the rotation, then create the assignments.'}
                     </p>
                 </div>
-                {s.created ? <Tag tone="brand"><CheckCircleIcon className="w-3.5 h-3.5 mr-1" aria-hidden="true" />Live</Tag> : <Tag tone="warn">Not created yet</Tag>}
+                <div className="flex items-center gap-2">
+                    {s.created && <Button size="sm" variant="ghost" onClick={startOver}><ArrowUturnLeftIcon className="w-4 h-4" /> Start over</Button>}
+                    {s.created ? <Tag tone="brand"><CheckCircleIcon className="w-3.5 h-3.5 mr-1" aria-hidden="true" />Live</Tag> : <Tag tone="warn">Not created yet</Tag>}
+                </div>
             </div>
 
             {s.scouts.length === 0 ? (
@@ -123,8 +131,8 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                 <>
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="text-fg-muted"><span className="font-semibold text-fg tabular-nums" data-testid="roster-count">{scouting.length}</span> of {s.scouts.length} scouting</span>
-                        <Button size="sm" variant="outline" onClick={() => everyone(true)}>Everyone</Button>
-                        <Button size="sm" variant="ghost" onClick={() => everyone(false)}>Nobody</Button>
+                        <Button size="sm" variant="outline" onClick={() => everyone(true)} title="Everyone here on every day">Everyone</Button>
+                        <Button size="sm" variant="ghost" onClick={() => everyone(false)} title="Take everyone off this event">Nobody</Button>
                     </div>
                     <div className="-mx-4 sm:mx-0 sm:rounded-xl border-y sm:border border-line/[0.08] overflow-x-auto">
                         <table className="min-w-full text-sm border-separate border-spacing-0" aria-label="Who scouts on which day">
@@ -139,24 +147,22 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                             </thead>
                             <tbody>
                                 {s.scouts.map(x => {
-                                    const on = roster.has(x.id);
-                                    const off = new Set(s.daysOff[x.id] ?? []);
+                                    const on = isOn(x.id);
                                     const l = loads.get(x.id);
                                     return (
                                         <tr key={x.id} data-testid="roster-row" data-scouter={x.name} className={clsx(!on && 'opacity-60')}>
                                             <td className="sticky left-0 z-10 bg-surface px-3 h-12 border-t border-line/[0.06] whitespace-nowrap">
                                                 <span className="font-medium">{x.name}</span>
-                                                {can(x.role, 'superScout') && <span className="ml-2 text-[11px] text-fg-subtle">{ROLE_LABELS[x.role]}</span>}
                                             </td>
                                             {noDays ? (
                                                 <td className="px-1.5 border-t border-line/[0.06] text-center">
                                                     <DayCell on={on} label={`${x.name} scouts this event`} onClick={() => toggleScout(x.id)} text={on ? 'Scouting' : 'Not scouting'} />
                                                 </td>
                                             ) : s.days.map(d => {
-                                                const here = on && !off.has(d);
+                                                const here = hereOn(x.id, d);
                                                 return (
                                                     <td key={d} className="px-1.5 border-t border-line/[0.06] text-center">
-                                                        <DayCell on={here} label={`${x.name} on ${dayLabel(d)}`} onClick={() => toggleDay(x.id, d)} text={here ? (s.created ? `Here · ${s.slots[x.id]?.[d] ?? 0}` : 'Here') : 'Off'} />
+                                                        <DayCell on={here} label={`${x.name} on ${dayLabel(d)}`} onClick={() => toggleDay(x.id, d)} text={here ? 'Here' : 'Off'} />
                                                     </td>
                                                 );
                                             })}
@@ -182,7 +188,7 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                         </div>
                         <p className="flex-1 min-w-[14rem] text-sm text-fg-muted" data-testid="setup-preview">
                             <InformationCircleIcon className="inline w-4 h-4 mr-1 -mt-0.5 text-fg-subtle" aria-hidden="true" />
-                            {!scouting.length ? 'Pick at least one scouter.'
+                            {!scouting.length ? 'Nobody is scouting: tap Everyone or a scouter\'s days.'
                                 : !preview ? 'Working out the rotation…'
                                 : <>Each scouter works {block} match{block === 1 ? '' : 'es'}, then rests.{' '}
                                     {slotsRange && <>About <b className="text-fg tabular-nums">{slotsRange[0] === slotsRange[1] ? slotsRange[0] : `${slotsRange[0]}–${slotsRange[1]}`}</b> matches each</>}

@@ -9,7 +9,7 @@ import { listExternal } from '@/app/lib/db/external';
 import { createScouter, findScouterByName } from '@/app/lib/db/scouters';
 import { insertMatchReports, upsertPitReports, deleteMatchReports, deletePitReports } from '@/app/lib/db/reports';
 import { deleteAssignments, upsertAssignments, type AssignmentUpsert } from '@/app/lib/db/assignments';
-import { autoAssign } from '@/app/lib/assignments/auto-assign';
+import { resetAssignments } from '@/app/lib/assignments/auto-assign';
 import { mulberry32, hashSeed } from './rng';
 
 const DEMO_SCOUTERS = ['demo-Noa', 'demo-Yuval', 'demo-Tamar', 'demo-Itai', 'demo-Maya', 'demo-Omer', 'demo-Shira', 'demo-Daniel'];
@@ -124,10 +124,10 @@ export async function simulateEvent(event: EventSummary, opts: SimulateOptions =
     // so the home screen, drive-team page and countdowns behave like a live event.
     const next = playable.find(m => m.ordinal === (nowMatch?.ordinal ?? 0) + 1) ?? nowMatch;
     if (next?.scheduledTime) await shiftMatchTimes(event.id, Date.now() + 12 * 60_000 - new Date(next.scheduledTime).getTime());
-    // Matches the simulated clock has not reached: the same automatic assignment a real event uses
-    // (demo crew plus every present scouter).
-    await updateEvent(event.id, { assignmentsCreatedAt: new Date().toISOString() });
-    await autoAssign(event.id, 'demo simulated', { force: true });
+    // Matches the simulated clock has not reached are left to the lead, exactly like a real event:
+    // the demo crew keeps only the matches the demo already "played", and the event starts
+    // "not created yet" so the lead can pick scouts and press Create assignments.
+    await resetAssignments(event.id);
 
     return { reports: nReports, pits: nPits, matches: playable.length };
 }

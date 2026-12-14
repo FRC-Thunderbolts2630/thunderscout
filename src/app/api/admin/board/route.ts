@@ -12,7 +12,7 @@ import { applyDemoClock } from '@/app/lib/bundle';
 import { isPlayed } from '@/app/lib/schedule';
 import { matchLabel } from '@/app/lib/types';
 import { scoutsMatches } from '@/app/lib/auth/permissions';
-import { listRoster } from '@/app/lib/db/roster';
+import { listExcluded } from '@/app/lib/db/roster';
 import { listDaysOff } from '@/app/lib/db/availability';
 import { lastAssignChange } from '@/app/lib/db/sync-log';
 import { dayKey } from '@/app/lib/assignments/generate';
@@ -25,13 +25,13 @@ export async function GET() {
         await requireCap('manageScouting');
         const event = await getActiveEvent();
         if (!event) return jsonError('No active event.', 404, { reason: 'no_event' });
-        const [raw, assignments, reportsAll, scouters, roster, daysOff, lastChange] = await Promise.all([
+        const [raw, assignments, reportsAll, scouters, excluded, daysOff, lastChange] = await Promise.all([
             listMatches(event.id), listAssignments(event.id), listMatchReports(event.id, { excludeVoid: true }), listScouters(),
-            listRoster(event.id), listDaysOff(event.id), lastAssignChange(event.id),
+            listExcluded(event.id), listDaysOff(event.id), lastAssignChange(event.id),
         ]);
         const today = dayKey(new Date().toISOString(), event.timezone) ?? '';
-        // Scouting today: on the event's roster and not off today.
-        const scoutingToday = (id: number) => roster.has(id) && !daysOff.get(id)?.has(today);
+        // Scouting today: not taken off the event and not off today.
+        const scoutingToday = (id: number) => !excluded.has(id) && !daysOff.get(id)?.has(today);
         const matches = applyDemoClock(event, raw.filter(m => !m.isStale));
         const visible = new Set(matches.filter(m => !(event.isDemo && event.demoNowOrdinal !== null && m.ordinal > event.demoNowOrdinal)).map(m => m.key));
         const reports = reportsAll.filter(r => visible.has(r.matchKey));

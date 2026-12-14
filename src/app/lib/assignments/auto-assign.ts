@@ -1,11 +1,11 @@
 import 'server-only';
 import type { EventSummary, Match } from '@/app/lib/types';
-import { getEvent } from '@/app/lib/db/events';
+import { getEvent, updateEvent } from '@/app/lib/db/events';
 import { listMatches } from '@/app/lib/db/matches';
 import { listScouters } from '@/app/lib/db/scouters';
 import { listAssignments, deleteAutoAssignments, upsertAssignments } from '@/app/lib/db/assignments';
 import { listDaysOff } from '@/app/lib/db/availability';
-import { listRoster } from '@/app/lib/db/roster';
+import { listExcluded } from '@/app/lib/db/roster';
 import { OUR_TEAM } from '@/app/lib/our-team';
 import { teamAtStation } from '@/app/lib/types';
 import { getSetting } from '@/app/lib/db/settings';
@@ -37,7 +37,7 @@ export function describeChanges(changes: ScouterChange[]): string {
 
 /**
  * Build assignments for every match that is not played, not scouted and not locked by hand.
- * Scouts = the event's roster (scouters and super scouters the lead picked), on the days they are not off.
+ * Scouts = every active scouter and super scouter, unless the lead took them off this event, on the days they are not off.
  * Before the lead presses "Create assignments" nothing runs automatically (create/force does);
  * `dryRun` computes the result for the preview without writing anything.
  */
@@ -48,8 +48,8 @@ export async function autoAssign(eventId: number, why: string, opts: { force?: b
     if (!event) return { ...none, reason: 'no event' };
     if (!opts.force && !opts.dryRun && !event.assignmentsCreatedAt && !event.isDemo) return { ...none, reason: 'assignments not created yet' };
     if (!opts.force && !opts.dryRun && !(await getSetting<boolean>('auto_assign', true))) return { ...none, reason: 'automatic assignment is off' };
-    const [raw, scouters, existing, daysOff, roster, savedBlock, reports] = await Promise.all([
-        listMatches(eventId), listScouters(), listAssignments(eventId), listDaysOff(eventId), listRoster(eventId), getSetting<number>('assign_block_size', 5),
+    const [raw, scouters, existing, daysOff, excluded, savedBlock, reports] = await Promise.all([
+        listMatches(eventId), listScouters(), listAssignments(eventId), listDaysOff(eventId), listExcluded(eventId), getSetting<number>('assign_block_size', 5),
         getSupabase().from('match_reports').select('match_id').eq('event_id', eventId).neq('status', 'void'),
     ]);
     const blockSize = opts.blockSize ?? savedBlock;
@@ -59,8 +59,9 @@ export async function autoAssign(eventId: number, why: string, opts: { force?: b
     const scouted = new Set((reports.data ?? []).map(r => r.match_id).filter((id): id is number => !!id && !hidden.has(id)));
     const skip = new Set(matches.filter(m => isPlayed(m) || scouted.has(m.id)).map(m => m.id));
 
-    // Who scouts: the roster (active scouters / super scouters); a demo event also keeps its simulated crew.
-    const pool = scouters.filter(s => (s.active && roster.has(s.id) && scoutsMatches(s.role)) || (event.isDemo && s.name.startsWith('demo-')));
+    // Who scouts: every active scouter / super scouter the lead did not take off this event (days off apply
+    // per day below). The demo's simulated crew only covers matches the demo already simulated.
+    const pool = scouters.filter(s => s.active && !excluded.has(s.id) && scoutsMatches(s.role));
     const byMatch = new Map(matches.map(m => [m.id, m]));
     const locked = new Map<string, number>(), priorLoad = new Map<number, number>(), priorTeams = new Map<number, number[]>();
     for (const a of existing) {
@@ -94,6 +95,29 @@ export async function autoAssign(eventId: number, why: string, opts: { force?: b
     // The note the lead sees ("10:42 · Omer not here today: Noa +2"); rebuilds that changed nothing stay silent.
     if (summary !== 'no change' || opts.force) await logSync({ kind: 'auto_assign', eventId, status: 'ok', rows: result.assignments.length, message: `${why}: ${summary}`, startedAt });
     return out;
+}
+
+/**
+ * "Start over": back to "not created yet". Removes the automatic assignments of matches that are not
+ * played or scouted (cells set by hand stay), so the lead can set the event up again (or rehearse it on a demo).
+ */
+export async function resetAssignments(eventId: number): Promise<{ removed: number }> {
+    const event = await getEvent(eventId);
+    if (!event) return { removed: 0 };
+    const [raw, existing, reports] = await Promise.all([
+        listMatches(eventId), listAssignments(eventId),
+        getSupabase().from('match_reports').select('match_id').eq('event_id', eventId).neq('status', 'void'),
+    ]);
+    const matches = applyDemoClock(event, raw.filter(m => !m.isStale));
+    const hidden = new Set(event.isDemo && event.demoNowOrdinal !== null ? matches.filter(m => m.ordinal > event.demoNowOrdinal!).map(m => m.id) : []);
+    const scouted = new Set((reports.data ?? []).map(r => r.match_id).filter((id): id is number => !!id && !hidden.has(id)));
+    const open = matches.filter(m => !isPlayed(m) && !scouted.has(m.id)).map(m => m.id);
+    const openSet = new Set(open);
+    const removed = existing.filter(a => openSet.has(a.matchId) && !a.locked).length;
+    await deleteAutoAssignments(eventId, open);
+    await updateEvent(eventId, { assignmentsCreatedAt: null });
+    await logSync({ kind: 'auto_assign', eventId, status: 'ok', rows: 0, message: `started over: ${removed} automatic slots removed`, startedAt: new Date().toISOString() });
+    return { removed };
 }
 
 /** Fire-and-forget wrapper for routes: a failed rebalance must never fail the user's action. */

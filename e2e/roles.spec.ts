@@ -47,7 +47,7 @@ test.describe('roles', () => {
         await expect(page.getByTestId('role-blocked')).toHaveCount(0);
     });
 
-    test('lead sets up the event: picks scouts, creates assignments (fair, varied), hand edits survive, removing a scout frees slots', async ({ page, request }) => {
+    test('lead sets up the event: everyone here by default, creates assignments (fair, varied), hand edits survive, taking a scout off frees slots, start over', async ({ page, request }) => {
         const ev = await seedEvent(request, { label: 'setup' });
         const lead = qaName('lead');
         await apiLogin(request, lead, { role: 'lead' });
@@ -58,18 +58,21 @@ test.describe('roles', () => {
             expect(res.status()).toBe(201);
             ids.push((await res.json()).scouter.id); names.push(name);
         }
+        // A super scouter is not part of match assignments.
+        const sup = await (await request.post('/api/admin/scouters', { data: { name: qaName('super'), role: 'super_scouter' } })).json();
         type A = { id: number; matchId: number; station: string; scouterId: number; locked: boolean };
         type M = { id: number; key: string; redTeams: number[]; blueTeams: number[] };
         const load = async () => (await (await request.get('/api/admin/assignments')).json()) as { assignments: A[]; matches: M[] };
         const count = (as: A[], id: number) => as.filter(a => a.scouterId === id).length;
 
-        // 1. Pick the scouts for this event: nothing is assigned until the lead creates the assignments.
-        expect((await request.put('/api/admin/availability', { data: { eventId: ev.id, scouterIds: ids, scouting: true } })).ok()).toBeTruthy();
+        // 1. Every scouter scouts by default; nothing is assigned until the lead creates the assignments.
         let data = await load();
         expect(data.assignments.filter(a => ids.includes(a.scouterId))).toHaveLength(0);
         const setup = await (await request.get('/api/admin/availability')).json();
         expect(setup.created).toBe(false);
-        expect(setup.roster).toEqual(expect.arrayContaining(ids));
+        expect(setup.excluded).toEqual([]);
+        expect(setup.scouts.map((x: { id: number }) => x.id)).toEqual(expect.arrayContaining(ids));
+        expect(setup.scouts.map((x: { id: number }) => x.id)).not.toContain(sup.scouter.id);
 
         // A scouter's home says the matches come when the lead creates them.
         await loginAs(page, names[3]);
@@ -81,6 +84,17 @@ test.describe('roles', () => {
         await page.goto('/admin/assignments');
         const setupCard = page.getByTestId('event-setup');
         await expect(setupCard).toContainText('Not created yet');
+        await expect(setupCard.locator(`[data-testid="roster-row"][data-scouter="${names[0]}"]`)).toContainText('Scouting');
+        // Nobody / Everyone work in one tap each.
+        await setupCard.getByRole('button', { name: 'Nobody' }).click();
+        await expect(setupCard.getByTestId('roster-count')).toHaveText('0');
+        await setupCard.getByRole('button', { name: 'Everyone' }).click();
+        await expect(setupCard.locator(`[data-testid="roster-row"][data-scouter="${names[0]}"]`)).toContainText('Scouting');
+        // Everyone else in the local database (other tests' scouters, the team's real ones) sits this event out,
+        // so the numbers below are about our 7.
+        const others = setup.scouts.map((x: { id: number }) => x.id).filter((id: number) => !ids.includes(id));
+        if (others.length) expect((await request.put('/api/admin/availability', { data: { eventId: ev.id, scouterIds: others, scouting: false } })).ok()).toBeTruthy();
+        await page.reload();
         await expect(page.getByTestId('setup-preview')).toContainText(/matches each/);
         await setupCard.getByTestId('create-assignments').click();
         await expect(setupCard).toContainText('Live');
@@ -108,18 +122,27 @@ test.describe('roles', () => {
         expect(cell.scouterId).toBe(ids[0]);
         expect(cell.locked).toBe(true);
 
-        // 4. Removing a scout from the event rebuilds automatically: their slots go to the others, with a note.
+        // 4. Taking a scout off the event (one tap) rebuilds automatically: their slots go to the others, with a note.
         const before = count(data.assignments, ids[2]);
-        const put = await (await request.put('/api/admin/availability', { data: { eventId: ev.id, scouterIds: [ids[1]], scouting: false } })).json();
-        expect(put.rebuild.ran).toBe(true);
+        await page.goto('/admin/assignments');
+        const row1 = page.locator(`[data-testid="roster-row"][data-scouter="${names[1]}"]`);
+        await row1.getByRole('button', { name: `${names[1]} scouts this event` }).click();
+        await expect(row1).toContainText('Not scouting');
         data = await load();
         expect(count(data.assignments, ids[1])).toBe(0);
         expect(count(data.assignments, ids[2])).toBeGreaterThanOrEqual(before);
-
-        await page.goto('/admin/assignments');
-        await expect(page.getByTestId('last-change')).toContainText('scouts removed');
+        await expect(page.getByTestId('last-change')).toContainText('taken off the event');
         await expect(page.getByTestId('slot-locked')).toHaveCount(1);
         await page.goto('/admin/board');
-        await expect(page.getByTestId('board-last-change')).toContainText('scouts removed');
+        await expect(page.getByTestId('board-last-change')).toContainText('taken off the event');
+
+        // 5. Start over: back to "not created", automatic slots gone, the hand-set cell kept.
+        await page.goto('/admin/assignments');
+        await page.getByTestId('event-setup').getByRole('button', { name: 'Start over' }).click();
+        await page.getByRole('button', { name: 'Start over', exact: true }).last().click();
+        await expect(page.getByTestId('event-setup')).toContainText('Not created yet');
+        data = await load();
+        expect(data.assignments.filter(a => ids.includes(a.scouterId) && !a.locked)).toHaveLength(0);
+        expect(data.assignments.find(a => a.matchId === q12 && a.station === 'blue3')?.scouterId).toBe(ids[0]);
     });
 });
