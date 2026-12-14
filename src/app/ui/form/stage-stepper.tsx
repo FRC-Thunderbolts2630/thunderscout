@@ -13,7 +13,7 @@ export function StageStepper({ stages, current, visited, onJump, timer }: { stag
                 const active = s.key === current;
                 return (
                     <button key={s.key} type="button" disabled={s.disabled} aria-current={active ? 'step' : undefined} onClick={() => onJump(s.key)}
-                        className={clsx('focus-ring inline-flex items-center gap-1 sm:gap-1.5 h-8 px-1.5 sm:px-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors disabled:line-through disabled:opacity-40 disabled:cursor-not-allowed',
+                        className={clsx('focus-ring inline-flex items-center gap-1 sm:gap-1.5 h-10 sm:h-8 px-1.5 sm:px-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors disabled:line-through disabled:opacity-40 disabled:cursor-not-allowed',
                             active ? 'bg-brand/10 text-brand' : done ? 'text-brand/80 hover:bg-surface-3' : 'text-fg-muted hover:bg-surface-3')}>
                         <span className={clsx('flex w-4 h-4 items-center justify-center rounded-full text-[10px] tabular-nums', active ? 'bg-brand text-on-brand' : done ? 'bg-brand/20 text-brand' : 'bg-surface-3 text-fg-subtle')}>
                             {done ? <CheckIcon className="w-3 h-3" strokeWidth={3} /> : i + 1}

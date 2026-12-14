@@ -100,7 +100,7 @@ export function LeadHome({ back }: { back?: boolean }) {
                                         ))}
                                     </ul>
                                 )}
-                                <Link href="/admin/coverage" className="focus-ring inline-block text-xs text-brand font-semibold hover:underline rounded-md">Open coverage</Link>
+                                <Link href="/admin/coverage" className="focus-ring inline-flex items-center min-h-10 text-xs text-brand font-semibold hover:underline rounded-md">Open coverage</Link>
                             </Card>
                         )}
                         <div className="grid grid-cols-2 gap-2">

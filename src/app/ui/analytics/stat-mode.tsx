@@ -19,7 +19,7 @@ export function StatModeControl({ value, onChange, className }: { value: StatMod
     const phone = useIsPhone();
     return (
         <div className={`inline-flex items-center gap-0.5 ${className ?? ''}`} data-testid="stat-mode">
-            <SegmentedControl label="Statistic" value={value} onChange={onChange} size={phone ? 'sm' : 'md'}
+            <SegmentedControl label="Statistic" value={value} onChange={onChange}
                 options={STAT_MODES.map(m => ({ value: m.value, label: phone ? m.short : m.label, title: m.hint }))} />
             <MenuButton align="end" width={300} label="How each statistic is calculated" title="How each statistic is calculated"
                 renderTrigger={p => (

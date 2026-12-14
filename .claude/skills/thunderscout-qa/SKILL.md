@@ -14,9 +14,14 @@ equally: **bugs** (something behaves wrongly or a test fails) and **changes that
 The checks live in the repo; this skill decides which to run and how to read them:
 - unit: `src/**/*.test.ts` (vitest) — game contract, 2026 derived metrics and export columns,
   analytics/SPR, assignment generator, schedule parser, QR payload, sync engine.
-- e2e: `e2e/{auth,roles,scout,admin,game}.spec.ts` (Playwright, Chrome, port 3123, local Supabase, `__qa__`
-  data cleaned by global setup/teardown); `phone` project = the `@phone` offline test.
-- screenshots: `e2e/tools/screenshots.spec.ts` (`SHOTS=1`, `SHOT_ONLY=a,b`, `SHOT_DIR=<dir>`).
+- e2e: `e2e/{auth,roles,scout,admin,game,analytics,match}.spec.ts` (Playwright, Chrome, port 3123, local Supabase,
+  `__qa__` data cleaned by global setup/teardown); the `phone` project (Pixel 7) runs every test tagged `@phone`.
+- responsive: `e2e/responsive.spec.ts` checks every key page on desktop (1600 px) and phone (Pixel 7): no sideways
+  page scroll, nothing outside the viewport unless it is inside its own scroll box, phone controls ≥ 40×40 px,
+  no console errors. Each page is a step and each problem names the page, the size and the element.
+  `RESP_ONLY="teams,match preview"` limits it to the touched pages (page names are listed in the spec).
+- screenshots: `e2e/tools/screenshots.spec.ts` (`SHOTS=1`, `SHOT_ONLY=a,b`, `SHOT_DIR=<dir>`); every desktop
+  page also has a phone twin `phone-<name>` at 390×844 (e.g. `SHOT_ONLY=teams,phone-teams`).
 - rule references: `references/review-rules.md`, `references/design-rules.md`; routing table in
   `references/routing.md`; failure classification in `references/failure-triage.md`.
 
@@ -59,10 +64,14 @@ The checks live in the repo; this skill decides which to run and how to read the
    `rule violation`, `nit`), `file:line`, what, and a concrete fix (name the primitive or helper to
    use). Think about what the change *misses*, not only what it adds: a new page that is not in
    `routes.ts`, a new API route with no spec, a new entity the e2e cleanup does not delete.
-6. **Visual check** (when `screenshots.targets` is non-empty). Run `screenshots.command` with
-   `SHOT_DIR` set to a scratch folder, then open only the target PNGs with the Read tool and look
-   for what `design-rules.md` lists under "What to look for in each screenshot". Phone shots for the
-   scouting form are the ones scouters live in; be strict there.
+6. **Responsive and visual check** (when `screenshots.targets` is non-empty). Every UI change is
+   checked at two sizes, because the drive team uses laptops and the scouters use phones:
+   - `e2e/responsive.spec.ts` runs on both projects whenever UI code changed (the plan adds it). Its
+     failures are layout bugs: report each with the page, the size and the element it names.
+   - Run `screenshots.command` with `SHOT_DIR` set to a scratch folder; for each touched page open the
+     desktop shot **and** its `phone-<name>` twin with the Read tool, and check them against
+     `design-rules.md` → "What to look for in each screenshot" and "Responsive (desktop and phone)".
+     Phone shots for the scouting form are the ones scouters live in; be strict there.
 7. **Build** (full mode, or when `src/app/sw.ts`, `next.config.mjs`, `src/middleware.ts` or a layout
    changed): `NEXT_DIST_DIR=.next-qa pnpm build` (separate dist so a running `pnpm dev` survives).
 8. **Cleanup.** `bash .claude/skills/thunderscout-qa/scripts/qa-leftovers.sh` (expect none;
@@ -83,7 +92,8 @@ The checks live in the repo; this skill decides which to run and how to read the
 | Lint / Typecheck / Unit | whole repo | ok | 14 s |
 | E2E <specs> (<projects>) | selected: <why> | 1 failed | 95 s |
 | E2E <specs> | skipped: <why> | – | – |
-| Screenshots | <targets> (<n> of 27) | reviewed, <result> | 58 s |
+| Responsive | e2e/responsive.spec.ts, desktop + phone (<n> pages) | ok / <n> layout problems | 90 s |
+| Screenshots | <targets> + phone twins (<n> images) | reviewed, <result> | 58 s |
 | Diff review | architecture + design on <n> files | <n> findings | – |
 | QA data | qa-leftovers.sh | none | – |
 

@@ -20,7 +20,7 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-    sm: 'h-8 px-3 text-[13px]',
+    sm: 'h-10 min-w-10 sm:h-8 sm:min-w-0 px-3 text-[13px]',
     md: 'h-10 px-4 text-sm',
     lg: 'h-12 px-6 text-base',
 };
@@ -74,7 +74,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
                     'text-fg-muted hover:text-fg hover:bg-surface-3 active:bg-[#283246]': variant === 'ghost',
                     'bg-surface-3 text-fg hover:bg-[#283246] border border-line/10': variant === 'secondary',
                     'text-fg-muted hover:text-danger hover:bg-danger/10': variant === 'danger',
-                    'w-8 h-8': size === 'sm',
+                    'w-10 h-10 sm:w-8 sm:h-8': size === 'sm',
                     'w-10 h-10': size === 'md',
                     'w-11 h-11': size === 'lg',
                 },

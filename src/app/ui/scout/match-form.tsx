@@ -214,7 +214,7 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
                                     <span className="font-display text-5xl font-extrabold tabular-nums tracking-tight">{team}</span>
                                 </div>
                                 <div className="mt-1 text-sm text-fg-muted">{match ? matchLabel(match) : matchKey}{bundle?.teams.find(t => t.number === team)?.nickname ? ` · ${bundle.teams.find(t => t.number === team)!.nickname}` : ''}</div>
-                                <button type="button" onClick={e => setSwitchMenu(e.currentTarget.getBoundingClientRect())} className="focus-ring mt-3 text-sm font-semibold text-brand hover:underline rounded-md">Not this robot?</button>
+                                <button type="button" onClick={e => setSwitchMenu(e.currentTarget.getBoundingClientRect())} className="focus-ring mt-2 inline-flex items-center min-h-11 px-1 -mx-1 text-sm font-semibold text-brand hover:underline rounded-md">Not this robot?</button>
                             </div>
                             {!noShow && (
                                 <Button type="button" variant={timer.running ? 'secondary' : 'primary'} size="lg" className="w-full h-14" onClick={() => { setStartedAt(new Date().toISOString()); go('auto'); }}>

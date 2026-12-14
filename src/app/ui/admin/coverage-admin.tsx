@@ -77,7 +77,7 @@ export function CoverageAdmin() {
                                                         {r.slots.map(s => (
                                                             <td key={s.station} className="px-1 border-b border-line/[0.06]">
                                                                 <button type="button" onClick={e => setMenu({ anchor: e.currentTarget.getBoundingClientRect(), slot: s, matchKey: r.match.key })} aria-label={`${matchLabel(r.match)} ${s.station} team ${s.team ?? ''}: ${s.status.replace('_', ' ')}`}
-                                                                    className={clsx('focus-ring w-full min-w-[64px] h-8 rounded-md flex flex-col items-center justify-center leading-none cursor-pointer', cellCls(s))}>
+                                                                    className={clsx('focus-ring w-full min-w-[64px] h-10 sm:h-8 rounded-md flex flex-col items-center justify-center leading-none cursor-pointer', cellCls(s))}>
                                                                     <span className="text-[10px] tabular-nums opacity-70">{s.team}</span>
                                                                     <span className="text-xs font-bold">{cellText(s)}</span>
                                                                 </button>

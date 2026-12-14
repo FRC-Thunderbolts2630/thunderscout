@@ -1,0 +1,28 @@
+--- a/src/app/(app)/leaderboard/page.tsx
++++ b/src/app/(app)/leaderboard/page.tsx
+@@ -43,10 +43,10 @@
+                     )}
+                     {board.length > 0 && (
+                         <Card className="overflow-hidden" as="section">
+-                            <table className="w-full text-sm" aria-label="All scouters">
++                            <table className="w-full min-w-[640px] text-sm" aria-label="All scouters">
+                                 <thead><tr className="h-10 bg-surface-2 text-[11px] uppercase tracking-wider text-fg-muted">
+                                     <th className="px-3 text-left w-12">#</th><th className="px-2 text-left">Scouter</th><th className="px-2 text-right">XP</th>
+-                                    <th className="px-2 text-right hidden sm:table-cell">Reports</th><th className="px-2 text-right hidden sm:table-cell">Streak</th><th className="px-3 text-left hidden md:table-cell">Badges</th>
++                                    <th className="px-2 text-right">Reports</th><th className="px-2 text-right">Streak</th><th className="px-3 text-left">Badges</th>
+                                 </tr></thead>
+                                 <tbody>
+                                     {board.map(s => {
+@@ -56,9 +56,9 @@
+                                                 <td className="px-3 font-display font-bold tabular-nums text-fg-muted">{s.rank}</td>
+                                                 <td className="px-2"><span className="font-semibold">{displayName(s.name)}</span>{me && <span className="ml-2 text-[11px] font-semibold text-brand">you</span>}<div className="text-xs text-fg-muted">Level {s.level.level} · {s.level.title}</div></td>
+                                                 <td className="px-2 text-right font-display font-bold tabular-nums">{s.xp}</td>
+-                                                <td className="px-2 text-right tabular-nums hidden sm:table-cell">{s.reports}</td>
+-                                                <td className="px-2 text-right tabular-nums hidden sm:table-cell">{s.bestStreak}</td>
+-                                                <td className="px-3 hidden md:table-cell"><span className="flex gap-1">{s.badges.map(b => { const I = BADGE_ICONS[b]; return <I key={b} className="w-4 h-4 text-brand" aria-label={b} />; })}</span></td>
++                                                <td className="px-2 text-right tabular-nums">{s.reports}</td>
++                                                <td className="px-2 text-right tabular-nums">{s.bestStreak}</td>
++                                                <td className="px-3"><span className="flex gap-1">{s.badges.map(b => { const I = BADGE_ICONS[b]; return <I key={b} className="w-4 h-4 text-brand" aria-label={b} />; })}</span></td>
+                                             </tr>
+                                         );
+                                     })}

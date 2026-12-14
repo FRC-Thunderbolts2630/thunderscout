@@ -6,11 +6,12 @@ import { seedEvent } from '../seed';
 //   pnpm exec playwright test e2e/tools/screenshots.spec.ts --project=desktop
 const OUT = process.env.SHOT_DIR ?? '/tmp/claude-1001/s/120650754855/scratchpad/shots';
 // SHOT_ONLY=home,scout,phone-auto limits the capture to the listed names (the QA skill scopes it to touched pages).
+// Every desktop page also has a phone twin named phone-<name> (390×844), e.g. SHOT_ONLY=teams,phone-teams.
 const ONLY = process.env.SHOT_ONLY ? new Set(process.env.SHOT_ONLY.split(',').map(s => s.trim()).filter(Boolean)) : null;
 const want = (name: string) => !ONLY || ONLY.has(name);
 
 test('capture screens', async ({ page, request, browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     await seedEvent(request, { simulate: true, label: 'shots' });
     await loginAs(page, qaName('lead'), { admin: true });
     const shots: [string, string][] = [
@@ -27,6 +28,19 @@ test('capture screens', async ({ page, request, browser }) => {
     }
     const ev = await (await page.request.get('/api/events/active')).json();
     if (want('preview')) { await page.goto(`/matches/${ev.event.key}_qm3`); await page.waitForLoadState('networkidle'); await page.waitForTimeout(600); await page.screenshot({ path: `${OUT}/preview.png` }); }
+    // Phone twins (390×844) of every desktop page above, as phone-<name>. "home" is covered by
+    // phone-home (scouter) and phone-home-<role> below.
+    const twins = [...shots.filter(([n]) => n !== 'home'), ['preview', `/matches/${ev.event.key}_qm3`] as [string, string]].filter(([n]) => want(`phone-${n}`));
+    if (twins.length) {
+        const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+        const tp = await c.newPage();
+        await loginAs(tp, qaName('phone-admin'), { role: 'admin' });
+        for (const [name, url] of twins) {
+            await tp.goto(url); await tp.waitForLoadState('networkidle'); await tp.waitForTimeout(600);
+            await tp.screenshot({ path: `${OUT}/phone-${name}.png` });
+        }
+        await c.close();
+    }
     // each role's home on a phone
     for (const role of ['lead', 'strategy', 'admin'] as const) {
         if (!want(`phone-home-${role}`)) continue;

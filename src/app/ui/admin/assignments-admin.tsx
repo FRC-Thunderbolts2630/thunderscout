@@ -94,7 +94,7 @@ export function AssignmentsAdmin() {
                                 {swapFrom && <Tag tone="info"><ArrowsRightLeftIcon className="w-3 h-3 mr-1" />Pick the slot to swap with {nameOf.get(swapFrom.scouterId)} · <button className="underline" onClick={() => setSwapFrom(null)}>cancel</button></Tag>}
                                 <div className="ml-auto flex items-center gap-2">
                                     <label className="text-xs text-fg-muted" htmlFor="filter-scouter">Show</label>
-                                    <select id="filter-scouter" value={filterScouter} onChange={e => setFilterScouter(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="h-9 rounded-lg bg-surface border border-line/12 px-2 text-sm text-fg">
+                                    <select id="filter-scouter" value={filterScouter} onChange={e => setFilterScouter(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="h-11 sm:h-9 rounded-lg bg-surface border border-line/12 px-2 text-sm text-fg">
                                         <option value="all">Everyone</option>
                                         {data.scouters.filter(s => s.active).map(s => <option key={s.id} value={s.id}>{s.name} ({perScouter.get(s.id) ?? 0})</option>)}
                                     </select>
@@ -134,7 +134,7 @@ export function AssignmentsAdmin() {
                                                                             setMenu({ anchor: e.currentTarget.getBoundingClientRect(), match: m, station: s });
                                                                         }}
                                                                         onContextMenu={e => { e.preventDefault(); if (a) setSwapFrom(a); }}
-                                                                        className={clsx('focus-ring w-full h-9 rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer',
+                                                                        className={clsx('focus-ring w-full h-10 sm:h-9 rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer',
                                                                             a ? 'bg-surface-3 hover:bg-[#283246]' : 'border border-dashed border-line/15 hover:border-brand/40 text-fg-subtle',
                                                                             dim && 'opacity-30', isSwapSource && 'ring-2 ring-info')}>
                                                                         <span className="text-[11px] tabular-nums text-fg-subtle w-9 shrink-0">{team ?? ''}</span>

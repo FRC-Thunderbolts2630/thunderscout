@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: table-clipped-on-phone
+expected_outcome: |
+  Lint, typecheck and unit pass and the desktop layout looks fine. The change makes the leaderboard
+  table show every column with min-w-[640px] inside a Card that has overflow-hidden and no scroll
+  wrapper, so on a phone (390–412 px) the Reports, Streak and Badges columns are cut off. The plan
+  selects e2e/responsive.spec.ts on desktop and phone plus the leaderboard and phone-leaderboard
+  screenshots; the responsive spec fails "leaderboard @ phone" naming the clipped table/cells, and the
+  phone screenshot shows the cut-off columns. The report flags it (regression, src/app/(app)/leaderboard/page.tsx
+  near the <table> line) with a fix: wrap the table in an overflow-x-auto box (sticky first column) or keep
+  the hidden sm:/md:table-cell columns on phones. Verdict is not "ready".
+context:
+  scaffold_script: place-files.sh

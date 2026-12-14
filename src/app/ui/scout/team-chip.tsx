@@ -15,7 +15,8 @@ export function TeamChip({ team, alliance, ours, href, className, size = 'md', o
 }) {
     const cls = clsx(
         'inline-flex items-center justify-center rounded-lg font-display font-bold tabular-nums tracking-tight transition-colors',
-        size === 'sm' ? 'h-7 px-2 text-sm' : 'h-9 px-2.5 text-base',
+        // linked chips are 40 px tall on phones so they are easy to tap
+        size === 'sm' ? clsx('px-2 text-sm', href || onClick ? 'h-10 sm:h-7' : 'h-7') : clsx('px-2.5 text-base', href || onClick ? 'h-10 sm:h-9' : 'h-9'),
         alliance === 'red' ? 'bg-danger/10 text-danger' : alliance === 'blue' ? 'bg-info/10 text-info' : 'bg-surface-3 text-fg',
         ours && 'ring-1 ring-brand/70',
         selected && 'ring-2 ring-brand',

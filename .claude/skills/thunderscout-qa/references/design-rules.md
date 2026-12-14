@@ -27,9 +27,21 @@ No emoji as icons · one icon family · semantic tokens, no per-screen hardcoded
 labels, hints and inline errors kept after a failed submit · colour is never the only indicator ·
 decorative icons hidden from assistive tech · icon controls have a name and announce state · reduced
 motion supported · safe areas respected, nothing hidden behind fixed bars · verified at 390 px (the
-`phone-*` shots) · contrast ≥ 4.5:1 on `surface` (`fg-muted` passes, `fg-subtle` does not).
+`phone-*` shots) and at desktop width · contrast ≥ 4.5:1 on `surface` (`fg-muted` passes, `fg-subtle` does not).
 Dropped as not applicable: light mode, Dynamic Type, native gestures, brand clear-space, auto-rotating content.
 For a deeper check on a specific pattern: `python3 .claude/skills/ui-ux-pro-max/scripts/search.py "<query>" --domain ux`.
+
+## Responsive (desktop and phone)
+Check every touched page at both sizes; `e2e/responsive.spec.ts` automates the first three.
+| # | Rule | How it is checked |
+|---|---|---|
+| R1 | The page never scrolls sideways at 390 px or 1600 px | responsive spec: `documentElement.scrollWidth <= innerWidth` |
+| R2 | Wide content (tables, grids, chip rows) scrolls inside its own box (`overflow-x-auto`, sticky first column for tables) or reflows; nothing is clipped or cut off at the viewport edge | responsive spec: no visible element past the viewport unless inside a horizontal scroll/clip container; screenshots: no half-cut column or label |
+| R3 | Controls on a phone are ≥ 40×40 px (aim for 44); inline links inside text are exempt | responsive spec (phone project) + D5 |
+| R4 | Layout reflows by breakpoint, mobile first: one column on phones, 2–3 on `sm`/`lg`; no fixed pixel widths on containers | read the diff for `w-[…px]`/`min-w-[…]` without a scroll wrapper; compare desktop vs `phone-<name>` shots |
+| R5 | Text ≥ 12 px on phones (`text-[11px]` only for table headers and captions), numbers `tabular-nums` | read the diff + phone shots |
+| R6 | Nothing hidden under the bottom tab bar or `FormBottomBar`; dialogs become bottom sheets on phones | phone shots (scroll to the end) |
+| R7 | The desktop shot uses the width: no phone column stretched to 1600 px, no wall of empty space | desktop shots |
 
 ## What to look for in each screenshot
 Clipped or overlapping text · truncated table headers · empty state missing when there is no data ·
