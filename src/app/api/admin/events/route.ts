@@ -54,7 +54,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ event, sync }, { status: existing ? 200 : 201 });
         }
 
-        // Demo: real schedule from a past event, simulated scouting with the latest game.
+        // Demo: real schedule from a past event, the latest game, no scouting data.
         const { createDemoEvent } = await import('@/app/lib/demo/create');
         const { event, sync } = await createDemoEvent(tbaEvent, data.name);
         if (data.setActive) await setSetting('active_event_id', event.id);

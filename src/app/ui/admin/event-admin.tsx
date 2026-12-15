@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowPathIcon, CalendarDaysIcon, CheckCircleIcon, ExclamationTriangleIcon, PlusIcon, TrashIcon, BeakerIcon, ClockIcon, TableCellsIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, CalendarDaysIcon, CheckCircleIcon, ExclamationTriangleIcon, PlusIcon, TrashIcon, BeakerIcon, ClockIcon, TableCellsIcon, SparklesIcon, QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button, IconButton } from '@/app/ui/primitives/button';
@@ -72,7 +72,7 @@ export function EventAdmin() {
     };
 
     const simulate = async (e: EventSummary) => {
-        if (!(await confirm({ title: `Simulate scouting data for ${e.name}?`, message: 'Existing simulated reports for this event are replaced. Real reports are kept.', confirmLabel: 'Simulate' }))) return;
+        if (!(await confirm({ title: `Simulate scouting data for ${e.name}?`, message: 'This fills the event with sample data: a report for every robot in every match, a pit report for every team, sample match scores and a sample crew. The demo clock moves to about 60% of the qualification matches. Reports made by real people are kept. To get a clean event again, delete it and create a new demo.', confirmLabel: 'Simulate' }))) return;
         setBusyId(e.id);
         try {
             const r = await api<{ reports: number; pits: number; matches: number }>(`/api/admin/events/${e.id}/simulate`, { method: 'POST' });
@@ -187,17 +187,58 @@ export function EventAdmin() {
 function DemoClock({ event, onChange }: { event: EventSummary; onChange: (ordinal: number | null) => void }) {
     const total = event.matchCount ?? 0;
     const now = event.demoNowOrdinal ?? total;
+    const [help, setHelp] = useState(false);
     return (
         <div className="mt-3 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-3 py-2.5 flex flex-wrap items-center gap-2 text-sm">
             <ClockIcon className="w-4 h-4 text-violet-300 shrink-0" aria-hidden="true" />
-            <span className="text-fg">Simulated clock: results shown through match <strong className="tabular-nums">{now}</strong> of {total}</span>
+            <div className="min-w-0">
+                <div className="text-fg">Demo clock: <strong className="tabular-nums">{now}</strong> of {total} matches played</div>
+                <div className="text-xs text-fg-muted">
+                    {now <= 0 ? 'The event has not started: every score is hidden.' : now >= total ? 'The event is over: every score is shown.' : `Scores are shown up to match ${now}; later matches are still upcoming.`}
+                </div>
+            </div>
             <div className="ml-auto flex items-center gap-1.5">
+                <IconButton label="How demo events work" size="sm" onClick={() => setHelp(true)}><QuestionMarkCircleIcon className="w-4 h-4" /></IconButton>
                 <Button size="sm" variant="ghost" onClick={() => onChange(Math.max(0, now - 1))} disabled={now <= 0}>−1</Button>
                 <Button size="sm" variant="ghost" onClick={() => onChange(Math.min(total, now + 1))} disabled={now >= total}>+1</Button>
                 <Button size="sm" variant="ghost" onClick={() => onChange(Math.min(total, now + 10))} disabled={now >= total}>+10</Button>
                 <Button size="sm" variant="outline" onClick={() => onChange(null)} disabled={event.demoNowOrdinal === null}>Reveal all</Button>
             </div>
+            {help && <DemoGuideDialog onClose={() => setHelp(false)} />}
         </div>
+    );
+}
+
+function DemoGuideDialog({ onClose }: { onClose: () => void }) {
+    return (
+        <Dialog title="How demo events work" onClose={onClose} size="md" footer={<Button variant="primary" onClick={onClose}>Got it</Button>}>
+            <div className="space-y-4 pb-3 text-sm text-fg-muted">
+                <section>
+                    <h3 className="flex items-center gap-2 font-semibold text-fg"><BeakerIcon className="w-4 h-4 text-violet-300" aria-hidden="true" /> What a demo is</h3>
+                    <p className="mt-1">A practice copy of a past event: its real teams and schedule, scouted with this season&apos;s form. It starts clean, with no reports and no matches played, so the team can practise as if the event is about to begin.</p>
+                </section>
+                <section>
+                    <h3 className="flex items-center gap-2 font-semibold text-fg"><ClockIcon className="w-4 h-4 text-violet-300" aria-hidden="true" /> Demo clock</h3>
+                    <p className="mt-1">The past event already has a score for every match. The clock decides how many matches count as played.</p>
+                    <ul className="mt-1.5 list-disc pl-5 space-y-1">
+                        <li><strong className="text-fg">+1 / +10</strong> play the next matches: their scores appear in the schedule, analytics and strategy.</li>
+                        <li><strong className="text-fg">−1</strong> goes back one match.</li>
+                        <li><strong className="text-fg">Reveal all</strong> shows every score, like a finished event.</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3 className="flex items-center gap-2 font-semibold text-fg"><SparklesIcon className="w-4 h-4 text-violet-300" aria-hidden="true" /> Simulate</h3>
+                    <p className="mt-1">Optional. Fills the event with sample data so the analytics screens have something to show:</p>
+                    <ul className="mt-1.5 list-disc pl-5 space-y-1">
+                        <li>A report for every robot in every match, from sample scouters named demo-…, with a few deliberate mistakes.</li>
+                        <li>A pit report for every team.</li>
+                        <li>Sample match scores that replace the real ones.</li>
+                        <li>The clock moves to about 60% of the qualification matches, and the sample crew is assigned to the matches already played.</li>
+                    </ul>
+                    <p className="mt-1.5">Reports made by real people are kept. There is no undo: for a clean event again, delete the demo and create a new one.</p>
+                </section>
+            </div>
+        </Dialog>
     );
 }
 
@@ -214,7 +255,7 @@ function CreateEventDialog({ kind, onClose, onCreated }: { kind: 'tba' | 'manual
     const descriptions = {
         tba: 'Enter the TBA event key. The schedule, teams, rankings and EPA are pulled in right away.',
         manual: 'For scrimmages and offseason events without TBA. Paste the schedule afterwards.',
-        demo: 'Real schedule and rankings from any past event, with simulated scouting data so you can try every screen.',
+        demo: 'Real schedule and teams from any past event. It starts clean, like a new event: no reports and no matches played. Use Simulate later if you want sample data.',
     };
 
     const submit = async (e: React.FormEvent) => {
@@ -256,7 +297,7 @@ function CreateEventDialog({ kind, onClose, onCreated }: { kind: 'tba' | 'manual
                     <input type="checkbox" className="w-4 h-4 rounded accent-[rgb(var(--c-brand))]" checked={setActive} onChange={e => setSetActiveFlag(e.target.checked)} />
                     Make it the active event for everyone
                 </label>
-                {kind === 'demo' && <p className="text-xs text-fg-subtle">Creating a demo pulls the event from TBA and simulates about six reports per match; it takes 10–30 seconds.</p>}
+                {kind === 'demo' && <p className="text-xs text-fg-subtle">Creating a demo pulls the event from TBA; it takes a few seconds.</p>}
             </form>
         </Dialog>
     );
