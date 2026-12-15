@@ -86,7 +86,7 @@ The checks live in the repo; this skill decides which to run and how to read the
 8. **Cleanup.** `bash .claude/skills/thunderscout-qa/scripts/qa-leftovers.sh` (expect none;
    `--delete` removes `__qa__` leftovers from an aborted run).
 9. **Record the review.** When the verdict is `ready` (or the user accepted the findings), run
-   `bash .claude/skills/thunderscout-qa/scripts/mark-qa-done.sh`: it records the exact version of each
+   `bash .claude/skills/thunderscout-qa/scripts/mark-qa-done.sh <reviewed files>` (no files = every changed UI/API file; pass the files when someone else's uncommitted work is in the tree): it records the exact version of each
    changed UI/API file, so the pre-commit hook lets a commit of those versions through. Editing a file
    afterwards needs a new review. Skip this when the verdict is `issues found` or `broken`.
 10. **Report** in the format below. Then stop; do not fix findings unless the user asks (they decide
