@@ -38,13 +38,13 @@ test.describe('scouter shift and game', () => {
         await page.getByRole('radio', { name: 'No freeze' }).click();
         await page.getByRole('button', { name: 'Next: Review' }).click();
         await page.getByRole('button', { name: 'Submit report' }).click();
-        await expect(page.getByTestId('xp-gain')).toHaveText(/\+15 XP/);
+        await expect(page.getByTestId('xp-gain')).toHaveText(/\+5 XP/);
         await expect(page.getByTestId('sync-status')).toHaveText(/Synced/, { timeout: 15_000 });
 
-        // Leaderboard counts it: 10 for the report + 5 for the assigned slot.
+        // Leaderboard counts it: 5 for the report (accuracy XP comes later, once matches are checked).
         await page.goto('/leaderboard');
         const row = page.locator(`[data-testid="leaderboard-row"][data-scouter="${name}"]`);
-        await expect(row).toContainText('15');
+        await expect(row.getByRole('cell').nth(2)).toHaveText('5');
         await expect(row).toContainText('you');
         expect(errors).toEqual([]);
     });

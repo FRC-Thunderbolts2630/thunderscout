@@ -21,7 +21,10 @@ export async function GET() {
         if (!event) return jsonError('No active event.', 404, { reason: 'no_event' });
         const [a, assignments, scouters, pits] = await Promise.all([eventAnalytics(event), listAssignments(event.id), listScouters(), listPitReports(event.id)]);
         // eventAnalytics already applies the demo clock to matches and reports.
-        const spr = computeSpr(a.matches, a.reports, gameForYear(event.year)).rows;
+        const sprResult = computeSpr(a.matches, a.reports, gameForYear(event.year));
+        const spr = sprResult.rows;
+        // Average official points per robot: the scale that turns SPR (error points) into an accuracy percentage.
+        const sprScale = sprResult.alliances.length ? sprResult.alliances.reduce((sum, x) => sum + x.official, 0) / sprResult.alliances.length / 3 : undefined;
         const active = new Set([...a.reports.map(r => r.scouterId), ...assignments.map(x => x.scouterId), ...pits.map(p => p.scouterId), session.scouterId]);
         const stats = computeGame({
             scouters: scouters.filter(s => active.has(s.id)).map(s => ({ id: s.id, name: s.name })),
@@ -30,6 +33,7 @@ export async function GET() {
             reports: a.reports.map(r => ({ scouterId: r.scouterId, matchKey: r.matchKey, station: r.station, status: r.status, data: r.data })),
             pits: pits.map(p => ({ scouterId: p.scouterId })),
             spr: spr.map(s => ({ scouterId: s.scouterId, spr: s.spr, alliances: s.alliances })),
+            sprScale,
         });
         return NextResponse.json({
             eventId: event.id,
