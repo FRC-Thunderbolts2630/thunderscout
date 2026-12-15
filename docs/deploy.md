@@ -38,6 +38,9 @@ Check it: `select status, return_message, start_time from cron.job_run_details o
 and `select status_code, left(content, 100) from net._http_response order by id desc limit 3;`
 
 ## 3. Vercel
+Live: https://thunderscout.vercel.app (project `thunderscout`, Hobby plan). Until Vercel's GitHub app has access to the
+repo (Vercel → Project → Settings → Git), deploy from the repo root with `npx vercel deploy --prod --yes`.
+
 Import the GitHub repo, framework Next.js, build `pnpm build`. Environment variables (Production + Preview):
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_PASSCODE` (bootstrap / recovery of the admin account only),
 `TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_PICKLIST_URL`.
