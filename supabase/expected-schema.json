@@ -1,0 +1,169 @@
+{
+  "tables": {
+    "devices": [
+      "id",
+      "last_seen_at",
+      "scouter_id",
+      "user_agent"
+    ],
+    "event_excluded_scouts": [
+      "created_at",
+      "event_id",
+      "scouter_id"
+    ],
+    "event_teams": [
+      "event_id",
+      "team_number"
+    ],
+    "events": [
+      "assignments_created_at",
+      "created_at",
+      "demo_now_ordinal",
+      "end_date",
+      "id",
+      "is_demo",
+      "key",
+      "match13_synced_at",
+      "name",
+      "source",
+      "source_event_key",
+      "start_date",
+      "statbotics_synced_at",
+      "tba_synced_at",
+      "timezone",
+      "updated_at",
+      "year"
+    ],
+    "external_team_stats": [
+      "data",
+      "event_id",
+      "fetched_at",
+      "source",
+      "team_number"
+    ],
+    "match_reports": [
+      "alliance",
+      "client_created_at",
+      "client_submitted_at",
+      "data",
+      "derived",
+      "device_id",
+      "event_id",
+      "flag_reason",
+      "flags",
+      "form_version",
+      "game_year",
+      "id",
+      "match_id",
+      "match_key",
+      "received_at",
+      "scouter_id",
+      "scouter_name",
+      "source",
+      "station",
+      "status",
+      "team_number",
+      "updated_at",
+      "version"
+    ],
+    "matches": [
+      "actual_time",
+      "blue_score",
+      "blue_teams",
+      "comp_level",
+      "event_id",
+      "id",
+      "is_stale",
+      "key",
+      "match_number",
+      "ordinal",
+      "predicted_time",
+      "red_score",
+      "red_teams",
+      "scheduled_time",
+      "score_breakdown",
+      "set_number",
+      "tba_updated_at",
+      "updated_at",
+      "videos",
+      "winning_alliance"
+    ],
+    "pit_reports": [
+      "client_created_at",
+      "client_submitted_at",
+      "data",
+      "event_id",
+      "form_version",
+      "game_year",
+      "id",
+      "photos",
+      "received_at",
+      "scouter_id",
+      "scouter_name",
+      "source",
+      "team_number",
+      "updated_at",
+      "version"
+    ],
+    "scouter_days_off": [
+      "day",
+      "event_id",
+      "scouter_id"
+    ],
+    "scouters": [
+      "active",
+      "created_at",
+      "failed_attempts",
+      "id",
+      "is_admin",
+      "last_seen_at",
+      "locked_until",
+      "must_set_pin",
+      "name",
+      "pin_hash",
+      "present",
+      "role",
+      "username"
+    ],
+    "scouting_assignments": [
+      "block",
+      "created_at",
+      "event_id",
+      "id",
+      "locked",
+      "match_id",
+      "scouter_id",
+      "station",
+      "updated_at"
+    ],
+    "settings": [
+      "key",
+      "updated_at",
+      "value"
+    ],
+    "sync_log": [
+      "event_id",
+      "finished_at",
+      "id",
+      "kind",
+      "message",
+      "rows",
+      "started_at",
+      "status"
+    ],
+    "teams": [
+      "city",
+      "country",
+      "name",
+      "nickname",
+      "number",
+      "updated_at"
+    ]
+  },
+  "buckets": [
+    {
+      "id": "pit-photos",
+      "public": false
+    }
+  ]
+}

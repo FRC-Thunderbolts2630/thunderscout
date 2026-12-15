@@ -6,7 +6,10 @@ import { jsonError } from '@/app/lib/api-helpers';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-/** Vercel cron: refresh results for the active event while it is running. */
+/**
+ * Refresh results for the active event while it is running. Called every 10 minutes by Supabase
+ * (pg_cron + pg_net, see supabase/migrations/20261218000000_cron_sync.sql) with the CRON_SECRET bearer token.
+ */
 export async function GET(request: Request) {
     const secret = process.env.CRON_SECRET;
     const auth = request.headers.get('authorization');

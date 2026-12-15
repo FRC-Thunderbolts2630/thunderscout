@@ -5,6 +5,7 @@ then Vercel and Supabase.
 
 ## 1. GitHub
 ```bash
+gh auth login                           # as amitnili
 gh repo create amitnili/thunderscout --private --source . --remote origin
 git push -u origin main
 ```
@@ -14,15 +15,35 @@ Work on branches and open PRs; `main` is what Vercel deploys.
 ```bash
 npx supabase login                      # once
 npx supabase link --project-ref <ref>   # the ThunderPick project ref (from SUPABASE_URL)
-pnpm db:push                            # applies supabase/migrations; picklists table is left untouched
+npx supabase migration list --remote    # what is applied, what is pending
+pnpm db:push                            # applies supabase/migrations to the linked project (--remote); picklists is left untouched
+pnpm db:check --env .env.prod.local     # every table, column and bucket the backend needs: must be all "ok"
 ```
 Create the private storage bucket `pit-photos` if the migration could not (Dashboard → Storage).
+
+All team data lives in this project: events, schedule, users, assignments, match and pit reports
+(tables), pit photos (Storage bucket `pit-photos`). The app has no other database; a phone keeps a
+report only until it has signal (offline outbox), then it is written here.
+
+After adding a migration: `pnpm db:check --write` against the local stack records the new expected
+schema in `supabase/expected-schema.json`; commit it with the migration.
+
+**Results sync every 10 minutes** runs inside Supabase (`pg_cron` + `pg_net`, migration `cron_sync`),
+so the free Vercel plan is enough. Tell it where the app is, once, in Dashboard → SQL editor:
+```sql
+select vault.create_secret('https://<app>.vercel.app', 'thunderscout_app_url');
+select vault.create_secret('<CRON_SECRET>', 'thunderscout_cron_secret');
+```
+Check it: `select status, return_message, start_time from cron.job_run_details order by start_time desc limit 3;`
+and `select status_code, left(content, 100) from net._http_response order by id desc limit 3;`
 
 ## 3. Vercel
 Import the GitHub repo, framework Next.js, build `pnpm build`. Environment variables (Production + Preview):
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_PASSCODE` (bootstrap / recovery of the admin account only),
-`TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_PICKLIST_URL`.
-`vercel.json` schedules `GET /api/cron/sync` every 10 minutes (Pro plan; on Hobby the manual Sync button is enough).
+`TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_PICKLIST_URL`.
+`vercel.json` pins the functions to `fra1` (Frankfurt), next to the Supabase project (eu-central-1).
+Never set `QA_MODE` in production (it enables a test-only endpoint). There is no Vercel cron: Supabase calls
+`GET /api/cron/sync` (section 2).
 
 ## 4. First run at an event
 0. Open the site → **Set up admin** → `ADMIN_PASSCODE`, your username and a PIN. Add every person in Manage → Users with a role.
@@ -30,3 +51,29 @@ Import the GitHub repo, framework Next.js, build `pnpm build`. Environment varia
 2. Manage → Users: mark who is present and, under Event days, who is off on which day. Matches are assigned automatically with equal breaks; Manage → Assignments shows the grid and lets a lead set cells by hand.
 3. Scouters install the app to the home screen (Add to Home Screen) while on Wi-Fi so the shell is cached.
 4. Admin → Export → Download CSV → ThunderPick.
+
+## 5. Stadium with no signal (signal only outside)
+Scouting works with no connection: forms, saving, the schedule and QR handoff all run on the phone.
+Reports upload by themselves the next time the phone has signal (open the app outside), or a lead
+collects them by QR code.
+
+**Before going in (every scouter, with signal):**
+1. Sign in, open Home, wait for **"Ready to scout offline"** under the side cards. That means the app
+   files, the scouting pages and the schedule are saved on the phone. A lead can check every phone at the door.
+2. iPhone: Share → **Add to Home Screen**, then use the app from there (Safari can clear a plain tab's saved data).
+3. Do not sign out inside: signing in needs signal. The app warns when reports are still unsent.
+
+**Inside:**
+- Any match opens, even one never opened before. After Submit, the Saved screen shows a QR code when
+  the report has not uploaded. **No screenshot is needed**: Uploads → Show as QR code rebuilds it any time.
+- Lead handoff: the lead opens Manage → Scan QR (works offline too) and scans. Reports are saved on the
+  lead's phone and upload when it has signal, credited to the scouter. The lead's screen then shows a
+  **confirmation code**; the scouter taps "Scan lead's confirmation" and the report shows **"Lead has it"**.
+- The scouter's own copy still uploads later; the server keeps one report (the second is a duplicate).
+
+**Outside:** open the app; badges turn green ("Synced to the team"). Anything red on Uploads needs a look.
+
+**No deploys on competition days.** A new version replaces the cached app files the next time a phone
+has signal; deploy before the event and have everyone open the app once with signal afterwards.
+Before a competition run `/thunderscout-qa` in full mode: it includes the offline suite
+(`pnpm test:e2e:offline`, production build with the real service worker).
