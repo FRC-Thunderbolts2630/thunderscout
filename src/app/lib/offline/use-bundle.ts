@@ -36,7 +36,7 @@ export function useBundle(): State {
         if (inflight.current) return inflight.current;
         inflight.current = (async () => {
             try {
-                const fresh = await api<EventBundle>('/api/events/active/bundle');
+                const fresh = await api<EventBundle>('/api/events/active/bundle', { timeoutMs: 15_000 });
                 setBundle(fresh); setFromCache(false); setError(null); setNoEvent(false);
                 await db().bundles.put({ key: 'active', bundle: fresh, storedAt: new Date().toISOString() });
             } catch (e) {

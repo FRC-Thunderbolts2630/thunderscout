@@ -13,9 +13,18 @@ equally: **bugs** (something behaves wrongly or a test fails) and **changes that
 
 The checks live in the repo; this skill decides which to run and how to read them:
 - unit: `src/**/*.test.ts` (vitest) — game contract, 2026 derived metrics and export columns,
-  analytics/SPR, assignment generator, schedule parser, QR payload, sync engine.
-- e2e: `e2e/{auth,roles,scout,admin,game,analytics,match}.spec.ts` (Playwright, Chrome, port 3123, local Supabase,
+  analytics/SPR, assignment generator, schedule parser, QR payload (including real QR images decoded
+  with jsQR, the lead's confirmation code), sync engine (author filter, stuck uploads, timeouts).
+- e2e: `e2e/{auth,roles,scout,qr,admin,game,analytics,match}.spec.ts` (Playwright, Chrome, port 3123, local Supabase,
   `__qa__` data cleaned by global setup/teardown); the `phone` project (Pixel 7) runs every test tagged `@phone`.
+- QR handoff: `e2e/qr.spec.ts` covers generate, multi-code sets, QR made later after a reload, the
+  automatic QR on the Saved screen, the Home card, the lead's scan (also offline and through a reload),
+  the confirmation back to the scouter, partial/foreign codes, permissions, pit reports and shared phones.
+- offline suite: `e2e/offline/offline.spec.ts` via `pnpm test:e2e:offline` (`playwright.offline.config.ts`):
+  a production build in `.next-qa` on port 3124 with the real service worker, network cut with
+  `setOffline`: never-visited slots, cold reloads, QR made offline, stuck and hanging uploads, the
+  lead's scanner offline. The dev server has no service worker, so this is the only check that proves
+  scouting works in a stadium with no signal.
 - responsive: `e2e/responsive.spec.ts` checks every key page on desktop (1600 px) and phone (Pixel 7): no sideways
   page scroll, nothing outside the viewport unless it is inside its own scroll box, phone controls ≥ 40×40 px,
   no console errors. Each page is a step and each problem names the page, the size and the element.
@@ -51,7 +60,7 @@ The checks live in the repo; this skill decides which to run and how to read the
 1. **Scope.** `bash .claude/skills/thunderscout-qa/scripts/changed-areas.sh --pretty` (add
    `--base main` for a branch review). Read `areas`, `e2e`, `screenshots`, `checklists`, `notes`.
    Tell the user in two lines what you will run and why before anything slow starts.
-   Full mode (all specs, both projects, all screenshots, plus a production build) when the user says
+   Full mode (all specs, both projects, the offline suite, all screenshots, plus a production build) when the user says
    "full", "everything", "before the PR/deploy/competition", or when the plan lists `primitives`,
    `shell`, `auth`, `e2e` (helpers/fixtures), `migrations` or `config`.
 2. **Preflight.** `bash .claude/skills/thunderscout-qa/scripts/preflight.sh` (`--static-only` when
@@ -66,6 +75,12 @@ The checks live in the repo; this skill decides which to run and how to read the
 4. **Targeted e2e.** Run `e2e.command` from the plan (specs + projects). On failure read
    `test-results/<test>/error-context.md` and classify with `references/failure-triage.md`; rerun a
    single test once (`-g "<title>"`) before calling it flaky. Note which specs were *not* run and why.
+4b. **Offline suite** when the plan's `offline_e2e.needed` is true (it names the areas under
+   `because`), in full mode, and always before a competition or deploy. Run `offline_e2e.command`
+   after step 4 (same lock; never both at once). It builds first (a few minutes); set
+   `QA_OFFLINE_SKIP_BUILD=1` only when nothing under `src/` changed since the last build. Failures:
+   `test-results-offline/<test>/error-context.md`, classified with `references/failure-triage.md` →
+   "Offline suite". When it is skipped, say why and give the command under "Skipped and why".
 5. **Diff review.** `bash .claude/skills/thunderscout-qa/scripts/review-greps.sh --changed-only`
    for the mechanical rules, then read `git diff` (and new files) with `review-rules.md` open, and
    `design-rules.md` too when `checklists` is `design` or `both`. For a changed primitive, list every
@@ -105,6 +120,7 @@ The checks live in the repo; this skill decides which to run and how to read the
 | Lint / Typecheck / Unit | whole repo | ok | 14 s |
 | E2E <specs> (<projects>) | selected: <why> | 1 failed | 95 s |
 | E2E <specs> | skipped: <why> | – | – |
+| Offline (prod build + SW) | e2e/offline/offline.spec.ts, desktop + phone: <because> | ok / <n> failed / skipped: <why> | 240 s |
 | Responsive | e2e/responsive.spec.ts, desktop + phone (<n> pages) | ok / <n> layout problems | 90 s |
 | Screenshots | <targets> + phone twins (<n> images) | reviewed, <result> | 58 s |
 | Diff review | architecture + design on <n> files | <n> findings | – |
@@ -128,4 +144,7 @@ the "Next step" to one decision or one command.
 A new feature needs a test or this QA silently stops covering it. When you add or change a feature,
 or the user asks to extend coverage: add specs in `e2e/` following `e2e/helpers.ts` (role/label
 selectors first, `data-testid` second, `qaName()` for every entity, cleanup in `cleanupQa()`), unit
-tests next to the module, and update `references/routing.md` if a new area appears.
+tests next to the module, and update `references/routing.md` if a new area appears. A new page a
+scouter uses with no signal goes into `SCOUT_SHELL_PAGES` (`src/app/lib/offline/warm-cache.ts`) and gets
+a cold-reload check in `e2e/offline/offline.spec.ts`; a new step in the QR handoff gets a case in
+`e2e/qr.spec.ts`.

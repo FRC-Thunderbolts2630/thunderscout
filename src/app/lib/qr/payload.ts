@@ -57,3 +57,23 @@ export class ChunkCollector {
         return json.reports;
     }
 }
+
+/*
+ * Confirmation code a lead shows back to the scouter once the handed-off reports are stored on the
+ * lead's phone: `TSACK|<id>,<id>,...`. The scouter scans it and the rows show "Lead has it".
+ */
+const ACK_PREFIX = 'TSACK|';
+const UUIDish = /^[0-9a-f-]{8,64}$/i;
+
+export const encodeAck = (ids: string[]) => ACK_PREFIX + ids.join(',');
+
+export function parseAck(text: string): string[] | null {
+    const t = text.trim();
+    if (!t.startsWith(ACK_PREFIX)) return null;
+    const ids = t.slice(ACK_PREFIX.length).split(',').map(s => s.trim()).filter(Boolean);
+    return ids.length && ids.every(id => UUIDish.test(id)) ? ids : null;
+}
+
+/** What a scanned text is: part of a report set, a lead's confirmation, or something else. */
+export type ScanKind = 'chunk' | 'ack' | 'unknown';
+export const scanKind = (text: string): ScanKind => (parseChunk(text) ? 'chunk' : parseAck(text) ? 'ack' : 'unknown');

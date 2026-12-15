@@ -16,7 +16,7 @@ import { Button } from '@/app/ui/primitives/button';
 import { ROLE_LABELS } from '@/app/lib/types';
 
 // Full-screen forms own their bottom bar; hide the tab bar there.
-const FULLSCREEN = [/^\/scout\/[^/]+\/[^/]+$/, /^\/pit\/[^/]+$/];
+const FULLSCREEN = [/^\/scout\/slot$/, /^\/scout\/[^/]+\/[^/]+$/, /^\/pit\/[^/]+$/];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();

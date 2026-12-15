@@ -7,7 +7,8 @@ const PORT = Number(process.env.QA_PORT ?? 3123);
 // removed in global-teardown.ts.
 export default defineConfig({
     testDir: './e2e',
-    testIgnore: process.env.SHOTS ? [] : ['**/tools/**'],
+    // e2e/offline needs a production build with the service worker: playwright.offline.config.ts.
+    testIgnore: process.env.SHOTS ? ['**/offline/**'] : ['**/tools/**', '**/offline/**'],
     workers: 1,                // tests share one database
     fullyParallel: false,
     retries: 0,

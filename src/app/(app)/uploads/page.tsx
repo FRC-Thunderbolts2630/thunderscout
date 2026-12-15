@@ -11,6 +11,7 @@ import { SyncBadge } from '@/app/ui/shell/sync-badge';
 import { useOutbox } from '@/app/lib/offline/use-outbox';
 import { removeOne, retryAll, retryOne } from '@/app/lib/offline/outbox';
 import { useSync } from '@/app/lib/offline/use-sync';
+import { useSession } from '@/app/lib/auth/use-session';
 import { fmtRelative } from '@/app/lib/format';
 import { useState } from 'react';
 import { QrHandoffDialog } from '@/app/ui/scout/qr-handoff';
@@ -19,6 +20,7 @@ export default function UploadsPage() {
     const items = useOutbox();
     const { online, syncing, syncNow, lastError } = useSync();
     const confirm = useConfirm();
+    const { session } = useSession();
     const [qr, setQr] = useState<string[] | null>(null);
     const pending = items.filter(i => i.status === 'pending' || i.status === 'uploading');
     const failed = items.filter(i => i.status === 'rejected' || i.status === 'auth_required');
@@ -40,8 +42,15 @@ export default function UploadsPage() {
                         {!online && <Pill tone="warn">Offline</Pill>}
                     </div>
                     {lastError && unsent.length > 0 && <p className="text-xs text-fg-muted">Last attempt: {lastError}</p>}
+                    {unsent.length > 0 && !online && (
+                        <Card className="p-3 flex flex-wrap items-center gap-3" data-testid="offline-handoff">
+                            <p className="text-sm text-fg-muted flex-1 min-w-[200px]">No signal. Your reports are safe on this phone and send by themselves when you walk outside, or a lead can scan them now.</p>
+                            <Button variant="outline" onClick={() => setQr(unsent.map(i => i.id))}><QrCodeIcon className="w-4 h-4" /> Show all as QR code</Button>
+                        </Card>
+                    )}
                     {items.length === 0 && <EmptyState compact icon={CloudArrowUpIcon} title="Everything is synced" description="Reports you submit appear here until they reach the team." />}
                     {items.map(i => {
+                        const foreign = i.status !== 'synced' && i.report.source !== 'qr' && !!session && i.scouterId !== undefined && i.scouterId !== session.scouterId;
                         const Icon = i.kind === 'match' ? ClipboardDocumentCheckIcon : WrenchScrewdriverIcon;
                         return (
                             <Card key={i.id} className="px-4 py-3 flex items-center gap-3" data-testid="outbox-item" data-status={i.status} data-report={i.id}>
@@ -49,8 +58,9 @@ export default function UploadsPage() {
                                 <div className="min-w-0 flex-1">
                                     <div className="font-semibold truncate">{i.label}</div>
                                     <div className="text-xs text-fg-subtle">{i.kind === 'match' ? 'Match report' : 'Pit report'} · {fmtRelative(i.createdAt)}{i.lastError && i.status !== 'synced' ? ` · ${i.lastError}` : ''}</div>
+                                    {foreign && <div className="text-xs text-warn" data-testid="foreign-owner">Belongs to {i.scouterName ?? 'another scouter'}: sign in as them, or hand off by QR</div>}
                                 </div>
-                                <SyncBadge status={i.status} online={online} compact onRetry={() => { retryOne(i.id); syncNow(); }} />
+                                <SyncBadge status={i.status} online={online} compact handoff={i.handoff} onRetry={() => { retryOne(i.id); syncNow(); }} />
                                 {i.status !== 'synced' && <IconButton label="Show as QR code" size="sm" onClick={() => setQr([i.id])}><QrCodeIcon className="w-4 h-4" /></IconButton>}
                                 <IconButton label={`Delete ${i.label}`} size="sm" variant="danger" onClick={async () => { if (await confirm({ title: 'Delete this report?', message: i.status === 'synced' ? 'It stays on the team server; this only clears it from this phone.' : 'It has not reached the team yet and will be lost.', confirmLabel: 'Delete', danger: true })) removeOne(i.id); }}>
                                     <TrashIcon className="w-4 h-4" />

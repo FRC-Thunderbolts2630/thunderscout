@@ -32,6 +32,11 @@ export type OutboxItem = {
     syncedAt?: string;
     /** Human summary for the uploads list: "Q14 · R2 · 1690". */
     label: string;
+    /** Who wrote it: only that account uploads it from this phone (a shared phone must not re-credit it). */
+    scouterId?: number;
+    scouterName?: string;
+    /** QR handoff: shown to a lead, and confirmed when the scouter scans the lead's confirmation code. */
+    handoff?: { shownAt: string; confirmedAt?: string };
 };
 
 export type StoredPhoto = { id: string; reportId: string; blob: Blob; status: 'pending' | 'uploaded'; path?: string; createdAt: string };

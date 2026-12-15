@@ -44,7 +44,8 @@ export function PitForm({ team }: { team: number }) {
             const d = await db().drafts.get(draftId);
             const outboxItem = await db().outbox.where('eventId').equals(event.id).and(r => r.kind === 'pit' && r.report.teamNumber === team).first();
             let server: PitReport | null = null;
-            try { server = (await api<{ report: PitReport | null }>(`/api/pit?event=${event.id}&team=${team}`)).report; } catch { /* offline */ }
+            // Short timeout: on one bar of signal the form must still open from the draft or defaults.
+            try { server = (await api<{ report: PitReport | null }>(`/api/pit?event=${event.id}&team=${team}`, { timeoutMs: 5000 })).report; } catch { /* offline */ }
             if (cancelled) return;
             setExisting(server);
             const id = outboxItem?.id ?? server?.id ?? crypto.randomUUID();
@@ -78,7 +79,7 @@ export function PitForm({ team }: { team: number }) {
             id: reportId, kind: 'pit', eventId: event.id, eventKey: event.key, teamNumber: team, gameYear: game.year, formVersion: game.formVersion,
             data: parsed.data as Record<string, unknown>, photos: existing?.photos ?? [], clientCreatedAt: now, clientSubmittedAt: now,
         };
-        await enqueue(report, `Pit · ${team}`);
+        await enqueue(report, `Pit · ${team}`, { id: session.scouterId, name: session.name });
         if (draftId) await db().drafts.delete(draftId);
         syncNow();
         toast({ type: 'success', message: `Pit report for ${team} saved.` });

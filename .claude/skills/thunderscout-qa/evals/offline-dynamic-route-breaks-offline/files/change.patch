@@ -1,0 +1,47 @@
+diff --git a/src/app/(app)/scout/[matchKey]/[station]/notes/page.tsx b/src/app/(app)/scout/[matchKey]/[station]/notes/page.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/app/(app)/scout/[matchKey]/[station]/notes/page.tsx
+@@ -0,0 +1,33 @@
++'use client';
++
++import { use, useEffect, useState } from 'react';
++import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
++import { Button } from '@/app/ui/primitives/button';
++import { Field, TextInput } from '@/app/ui/primitives/field';
++
++/** Quick notes about a robot, written right after the match. */
++export default function NotesPage({ params }: { params: Promise<{ matchKey: string; station: string }> }) {
++    const { matchKey, station } = use(params);
++    const [notes, setNotes] = useState('');
++    const [team, setTeam] = useState<number | null>(null);
++
++    useEffect(() => {
++        fetch(`/api/events/active/bundle`).then(r => r.json()).then(b => {
++            const m = b.matches.find((x: { key: string }) => x.key === matchKey);
++            setTeam(m ? m[station] : null);
++        });
++    }, [matchKey, station]);
++
++    const save = async () => {
++        await fetch('/api/reports/notes', { method: 'POST', body: JSON.stringify({ matchKey, station, notes }) });
++    };
++
++    return (
++        <div className="flex flex-col h-full">
++            <PageHeader title={`Notes · ${team ?? '…'}`} back={{ href: '/scout', label: 'Scout' }} />
++            <PageBody>
++                <Field label="Notes"><TextInput value={notes} onChange={e => setNotes(e.target.value)} /></Field>
++                <Button variant="primary" onClick={save}>Save notes</Button>
++            </PageBody>
++        </div>
++    );
++}
+diff --git a/src/app/ui/scout/submitted-view.tsx b/src/app/ui/scout/submitted-view.tsx
+--- a/src/app/ui/scout/submitted-view.tsx
++++ b/src/app/ui/scout/submitted-view.tsx
+@@ -1,3 +1,4 @@
++// Notes link added after the report is saved.
+ 'use client';
+ 
+ import { useEffect, useMemo, useState } from 'react';

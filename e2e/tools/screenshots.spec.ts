@@ -73,4 +73,42 @@ test('capture screens', async ({ page, request, browser }) => {
     }
     if (want('phone-login')) { await p.context().clearCookies(); await p.goto('/login'); await p.waitForTimeout(600); await p.screenshot({ path: `${OUT}/phone-login.png` }); }
     await ctx.close();
+
+    // QR handoff with no signal: Saved screen with the automatic QR, Home "not sent" card, Uploads, lead's scan page.
+    const handoff = ['phone-saved-offline', 'phone-home-unsent', 'phone-uploads-unsent', 'phone-scan'];
+    if (handoff.some(want)) {
+        const hc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+        const hp = await hc.newPage();
+        await loginAs(hp, qaName('handoff'));
+        await hp.route('**/api/reports/batch', r => r.abort('internetdisconnected'));
+        await hp.goto(`/scout/slot?m=${ev.event.key}_qm5&s=blue2`); await hp.waitForLoadState('networkidle');
+        await hc.setOffline(true);
+        await hp.getByRole('button', { name: 'Robot did not show' }).last().click();
+        await hp.getByRole('button', { name: 'No-show' }).click();
+        await hp.getByRole('button', { name: 'Submit report' }).click();
+        await hp.getByTestId('inline-qr').getByTestId('qr-chunk').waitFor();
+        await hp.waitForTimeout(400);
+        if (want('phone-saved-offline')) await hp.screenshot({ path: `${OUT}/phone-saved-offline.png`, fullPage: true });
+        const chunk = await hp.getByTestId('inline-qr').getByTestId('qr-chunk').getAttribute('data-payload');
+        await hc.setOffline(false);
+        if (want('phone-home-unsent')) { await hp.goto('/'); await hp.waitForLoadState('networkidle'); await hp.waitForTimeout(600); await hp.screenshot({ path: `${OUT}/phone-home-unsent.png`, fullPage: true }); }
+        if (want('phone-uploads-unsent')) {
+            await hp.goto('/uploads'); await hp.waitForLoadState('networkidle'); await hc.setOffline(true); await hp.waitForTimeout(600);
+            await hp.screenshot({ path: `${OUT}/phone-uploads-unsent.png` }); await hc.setOffline(false);
+        }
+        if (want('phone-scan') && chunk) {
+            const lc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+            const lp = await lc.newPage();
+            await loginAs(lp, qaName('scanlead'), { role: 'lead' });
+            await lp.route('**/api/reports/batch', r => r.abort('internetdisconnected'));
+            await lp.goto('/admin/scan'); await lp.waitForLoadState('networkidle');
+            await lp.locator('summary', { hasText: 'Paste code text instead' }).click();
+            await lp.getByLabel('Code text').fill(chunk);
+            await lp.getByRole('button', { name: 'Add', exact: true }).click();
+            await lp.getByTestId('ack-card').getByTestId('qr-chunk').waitFor(); await lp.waitForTimeout(400);
+            await lp.screenshot({ path: `${OUT}/phone-scan.png`, fullPage: true });
+            await lc.close();
+        }
+        await hc.close();
+    }
 });

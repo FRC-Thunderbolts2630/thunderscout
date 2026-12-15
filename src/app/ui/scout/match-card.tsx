@@ -6,13 +6,14 @@ import { ChevronRightIcon, PlayCircleIcon, PencilSquareIcon } from '@heroicons/r
 import { StationBadge } from './station-badge';
 import { matchLabel, type Match, type Station } from '@/app/lib/types';
 import { fmtTime, fmtUntil } from '@/app/lib/format';
+import { slotHref } from '@/app/lib/routes';
 
 /** Big "next up" card: match, station, team, scout button. */
 export function MatchCard({ match, station, team, timezone, hasDraft, highlight, href }: {
     match: Match; station: Station; team: number; timezone?: string | null; hasDraft?: boolean; highlight?: boolean; href?: string;
 }) {
     const when = match.predictedTime ?? match.scheduledTime;
-    const to = href ?? `/scout/${match.key}/${station}`;
+    const to = href ?? slotHref(match.key, station);
     return (
         <Link
             href={to}
@@ -48,7 +49,7 @@ export function MatchCard({ match, station, team, timezone, hasDraft, highlight,
 export function MatchSlotRow({ match, station, team, timezone, hasDraft }: { match: Match; station: Station; team: number; timezone?: string | null; hasDraft?: boolean }) {
     const when = match.predictedTime ?? match.scheduledTime;
     return (
-        <Link href={`/scout/${match.key}/${station}`} data-testid="match-slot" data-match={match.key}
+        <Link href={slotHref(match.key, station)} data-testid="match-slot" data-match={match.key}
             aria-label={`Scout ${matchLabel(match)} ${station.replace(/(\D)(\d)/, '$1 $2')} team ${team}`}
             className="focus-ring flex items-center gap-3 h-14 px-3 rounded-xl hover:bg-surface-3 transition-colors">
             <span className="w-12 font-semibold text-sm">{matchLabel(match)}</span>

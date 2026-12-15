@@ -13,9 +13,11 @@ if [ $STDIN = 1 ]; then FILES=$(cat); else
 QA_FILES="$FILES" BASE="$BASE" PRETTY="$PRETTY" python3 - <<'PY'
 import json, os, re, sys
 files = [l.strip() for l in os.environ.get('QA_FILES', '').splitlines() if l.strip()]
-ALL = ["auth", "scout", "admin", "game", "roles", "analytics", "match", "responsive"]
+ALL = ["auth", "scout", "qr", "admin", "game", "roles", "analytics", "match", "responsive"]
 # specs with @phone tests: the phone project runs whenever one of them is selected
-PHONE_SPECS = {"auth", "scout", "roles", "analytics", "match", "responsive"}
+PHONE_SPECS = {"auth", "scout", "qr", "roles", "analytics", "match", "responsive"}
+# areas whose change can break scouting with no signal: run the offline suite (production build + service worker)
+OFFLINE_AREAS = {"offline", "qr", "scout-shell", "auth", "shell", "config", "e2e-offline", "primitives"}
 PHONE_FORM = ["phone-pregame", "phone-auto", "phone-teleop", "phone-endgame", "phone-post", "phone-review"]
 ALL_SHOTS = ["home", "scout", "matches", "teams", "team", "drive", "pit", "pitform", "admin", "event", "scouters", "assignments",
              "coverage", "spr", "flags", "export", "uploads", "settings", "preview", "leaderboard", "phone-home", "phone-login"] + PHONE_FORM
@@ -24,8 +26,10 @@ ADMIN_PAGES = ["event", "scouters", "assignments", "coverage", "spr", "flags", "
 RULES = [
  (r'^src/app/lib/(gamification/|shift-plan|hooks/use-scouter-stats)|^src/app/ui/game/|^src/app/ui/scout/shift-|^src/app/\(app\)/leaderboard/|^src/app/api/scouters/stats/', 'scouter-game', ['game'], ['home', 'leaderboard', 'phone-home', 'scouters']),
  (r'^src/game/', 'game', ['scout', 'admin'], ['scout', 'teams', 'team', 'export', 'pitform'] + PHONE_FORM),
- (r'^src/app/lib/offline/|^src/app/sw\.ts$|^src/app/\(app\)/uploads/', 'offline', ['scout'], ['uploads', 'phone-home', 'phone-review']),
- (r'^src/app/lib/qr/|^src/app/ui/scout/qr-handoff\.tsx$|^src/app/ui/admin/scan-admin\.tsx$|^src/app/\(app\)/admin/scan/', 'qr', ['scout'], ['uploads', 'phone-review']),
+ (r'^src/app/lib/offline/|^src/app/sw\.ts$|^src/app/\(app\)/uploads/|^public/offline\.html$|^src/app/ui/scout/submitted-view\.tsx$', 'offline', ['scout', 'qr'], ['uploads', 'phone-home', 'phone-review']),
+ (r'^src/app/lib/qr/|^src/app/ui/scout/qr-[a-z-]+\.tsx$|^src/app/ui/admin/scan-admin\.tsx$|^src/app/\(app\)/admin/scan/', 'qr', ['qr'], ['uploads', 'phone-review']),
+ (r'^src/app/\(app\)/scout/(slot|\[matchKey\])/|^src/app/\(app\)/pit/(team|\[team\])/', 'scout-shell', ['scout', 'qr'], ['phone-pregame', 'pitform']),
+ (r'^playwright\.offline\.config\.ts$|^e2e/offline/', 'e2e-offline', [], []),
  (r'^src/app/lib/analytics/|^src/app/lib/hooks/use-event-analytics\.ts$', 'analytics', ['admin', 'match'], ['teams', 'team', 'preview', 'drive', 'spr', 'coverage']),
  (r'^src/app/lib/assignments/|^src/app/lib/db/availability\.ts$', 'assignments', ['roles', 'game'], ['assignments', 'scouters', 'board', 'home']),
  (r'^src/app/lib/auth/|^src/middleware\.ts$|^src/app/\(auth\)/|^src/app/lib/routes\.ts$|^src/app/api/admin/scouters/', 'auth', ['auth', 'roles'], ['phone-login', 'settings', 'admin', 'scouters', 'phone-home-lead', 'phone-home-strategy', 'phone-home-admin']),
@@ -33,8 +37,8 @@ RULES = [
  (r'^src/app/api/', 'api', None, None),
  (r'^src/app/ui/primitives/|^src/app/globals\.css$|^tailwind\.config\.ts$|^src/app/ui/fonts\.ts$', 'primitives', ALL, ALL_SHOTS),
  (r'^src/app/ui/form/', 'form', ['scout'], PHONE_FORM + ['pitform']),
- (r'^src/app/ui/scout/|^src/app/\(app\)/scout/', 'scout', ['scout'], ['scout', 'phone-home', 'uploads'] + PHONE_FORM),
- (r'^src/app/ui/pit/|^src/app/\(app\)/pit/', 'pit', [], ['pit', 'pitform']),
+ (r'^src/app/ui/scout/|^src/app/\(app\)/scout/', 'scout', ['scout', 'qr'], ['scout', 'phone-home', 'uploads'] + PHONE_FORM),
+ (r'^src/app/ui/pit/|^src/app/\(app\)/pit/', 'pit', ['qr'], ['pit', 'pitform']),
  (r'^src/app/ui/analytics/|^src/app/ui/table/|^src/app/\(app\)/(teams|matches|drive-team|compare)/', 'analytics-ui', ['admin', 'match'], ['teams', 'team', 'matches', 'preview', 'drive']),
  (r'^src/app/ui/admin/|^src/app/\(app\)/admin/', 'admin-ui', ['admin'], None),
  (r'^src/app/ui/shell/|^src/app/\(app\)/layout\.tsx$|^src/app/layout\.tsx$|^src/app/providers\.tsx$', 'shell', ALL, ['home', 'phone-home', 'settings', 'admin', 'scout']),
@@ -43,7 +47,7 @@ RULES = [
  (r'^src/app/\(app\)/', 'pages', ['auth'], ['home']),
  (r'^src/app/lib/', 'lib', ALL, None),
  (r'^e2e/tools/', 'e2e-tools', [], []),
- (r'^e2e/(auth|scout|admin|game|roles|analytics|match|responsive)\.spec\.ts$', 'e2e', None, []),
+ (r'^e2e/(auth|scout|qr|admin|game|roles|analytics|match|responsive)\.spec\.ts$', 'e2e', None, []),
  (r'^e2e/', 'e2e', ALL, []),
  (r'^supabase/migrations/', 'migrations', ALL, []),
  (r'^(package\.json|pnpm-lock\.yaml|tsconfig\.json|next\.config\.mjs|postcss\.config\.mjs|playwright\.config\.ts|vercel\.json)$', 'config', ALL, []),
@@ -58,8 +62,9 @@ API_SHOTS = {'export': ['export'], 'analytics': ['teams', 'team', 'preview'], 'a
              'pit': ['pit', 'pitform'], 'photos': ['pitform'], 'scouters': ['phone-login'], 'auth': ['phone-login']}
 LIB_SHOTS = {'db/reports': ['scout', 'uploads', 'flags'], 'db/events': ['event', 'matches'], 'db/matches': ['event', 'matches'],
              'db/scouters': ['scouters'], 'db/assignments': ['assignments'], 'export': ['export'], 'integrations': ['event'], 'demo': ['event']}
-NOTES = {'pit': 'no e2e spec covers pit scouting: check the pit/pitform screenshots and exercise /pit/2630 by hand',
-         'qr': 'no e2e spec covers QR handoff: check /admin/scan by hand',
+NOTES = {'pit': 'only e2e/qr.spec.ts saves a pit report (by QR): check the pit/pitform screenshots and exercise /pit/team?t=2630 by hand',
+         'qr': 'QR handoff: e2e/qr.spec.ts "scans" by pasting code text; the camera path (jsQR/BarcodeDetector) is covered by the unit round trip in src/app/lib/qr/payload.test.ts, check it once on a real phone before a competition',
+         'offline': 'offline behaviour needs the production build: the plan includes offline_e2e (e2e/offline/offline.spec.ts)',
          'e2e-tools': 'the screenshot tool changed: run it once and confirm it still captures every page',
          'migrations': 'migration changed: run `npx supabase db reset` (local stack) before e2e'}
 
@@ -83,7 +88,7 @@ for f in files:
     elif area == 'lib':
         sh = next((v for k, v in LIB_SHOTS.items() if f'lib/{k}' in f), ['home'])
     elif area == 'e2e' and sp is None:
-        sp = [re.search(r'(auth|scout|admin|game|roles|analytics|match|responsive)\.spec', f).group(1)]
+        sp = [re.search(r'(auth|scout|qr|admin|game|roles|analytics|match|responsive)\.spec', f).group(1)]
     per_file[f] = area; add(area, sp, sh)
     if area in NOTES: notes.add(NOTES[area])
     if re.search(r'^src/app/(ui|\(app\)|\(auth\))/.*\.tsx$|^src/app/globals\.css$|^tailwind\.config\.ts$', f): checks.add('design')
@@ -97,12 +102,15 @@ spec_list = [s for s in ALL if s in specs]
 projects = (['desktop'] + (['phone'] if specs & PHONE_SPECS else [])) if spec_list else []
 lock = 'flock "$(git rev-parse --git-dir)/e2e.lock"'
 e2e_cmd = (f'{lock} pnpm exec playwright test ' + ' '.join(f'e2e/{s}.spec.ts' for s in spec_list) + ' ' + ' '.join(f'--project={p}' for p in projects)) if spec_list else None
+offline_why = sorted(a for a in areas if a in OFFLINE_AREAS or a.startswith('api:reports') or a.startswith('api:events'))
+offline_cmd = (f'{lock} pnpm test:e2e:offline' + (' --project=desktop --project=phone')) if offline_why else None
 shot_list = [s for s in ALL_SHOTS if s in shots] + sorted(s for s in shots if s not in ALL_SHOTS)
 shot_cmd = (f'{lock} env SHOTS=1 SHOT_ONLY={",".join(shot_list)} SHOT_DIR="$SHOT_DIR" pnpm exec playwright test e2e/tools/screenshots.spec.ts --project=desktop') if shot_list else None
 plan = {
   'base': os.environ.get('BASE', 'HEAD'), 'files': files, 'file_areas': per_file, 'areas': areas, 'api_routes': api_routes,
   'gate': ['lint', 'typecheck', 'unit'],
   'e2e': {'specs': [f'e2e/{s}.spec.ts' for s in spec_list], 'projects': projects, 'command': e2e_cmd},
+  'offline_e2e': {'needed': bool(offline_why), 'because': offline_why, 'command': offline_cmd},
   'screenshots': {'targets': shot_list, 'command': shot_cmd},
   'checklists': 'both' if checks == {'design', 'architecture'} else (next(iter(checks)) if checks else 'none'),
   'unmapped': unmapped, 'notes': sorted(notes),

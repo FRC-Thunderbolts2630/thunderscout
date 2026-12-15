@@ -17,6 +17,7 @@ import { api, ApiError } from '@/app/lib/client-api';
 import type { Coverage, Slot } from '@/app/lib/analytics/coverage';
 import { STATIONS, matchLabel, stationShort, type EventSummary } from '@/app/lib/types';
 import { isPlayed } from '@/app/lib/schedule';
+import { slotHref } from '@/app/lib/routes';
 
 type Data = Coverage & { event: EventSummary };
 type Filter = 'all' | 'missing' | 'duplicates';
@@ -46,7 +47,7 @@ export function CoverageAdmin() {
 
     const items: MenuItem[] = menu ? [
         ...menu.slot.reports.map(r => ({ label: `Open report by ${r.scouterName}${r.status === 'flagged' ? ' (flagged)' : ''}`, onSelect: () => router.push(`/teams/${menu.slot.team}`) })),
-        { label: `Scout this slot now`, onSelect: () => router.push(`/scout/${menu.matchKey}/${menu.slot.station}`) },
+        { label: `Scout this slot now`, onSelect: () => router.push(slotHref(menu.matchKey, menu.slot.station)) },
         { label: 'Change assignment', onSelect: () => router.push('/admin/assignments') },
     ] : [];
 

@@ -19,6 +19,7 @@ import { isPlayed } from '@/app/lib/schedule';
 import { STATIONS, allianceOf, matchLabel, stationLabel, stationShort, teamAtStation } from '@/app/lib/types';
 import { fmtTime } from '@/app/lib/format';
 import { useMyReports } from '@/app/lib/offline/use-outbox';
+import { slotHref } from '@/app/lib/routes';
 
 type Filter = 'upcoming' | 'all';
 
@@ -82,7 +83,7 @@ export default function PickMatchPage() {
                                                         const owner = assignedTo.get(`${m.key}:${s}`);
                                                         const red = allianceOf(s) === 'red';
                                                         return (
-                                                            <Link key={s} href={`/scout/${m.key}/${s}`}
+                                                            <Link key={s} href={slotHref(m.key, s)}
                                                                 aria-label={`Scout ${matchLabel(m)} ${stationLabel(s)} team ${team}`}
                                                                 className={clsx('focus-ring relative flex flex-col items-center justify-center h-12 rounded-lg border transition-colors',
                                                                     red ? 'border-danger/20 bg-danger/[0.06] hover:bg-danger/15' : 'border-info/20 bg-info/[0.06] hover:bg-info/15',

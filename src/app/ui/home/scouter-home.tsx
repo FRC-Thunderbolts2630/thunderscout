@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
-import { WrenchScrewdriverIcon, CloudArrowUpIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
+import { useMemo, useState } from 'react';
+import { WrenchScrewdriverIcon, CloudArrowUpIcon, ArrowPathIcon, QrCodeIcon, SignalSlashIcon, CheckCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button } from '@/app/ui/primitives/button';
@@ -18,7 +18,11 @@ import { useSession } from '@/app/lib/auth/use-session';
 import { useBundle } from '@/app/lib/offline/use-bundle';
 import { currentMatch } from '@/app/lib/schedule';
 import { matchLabel } from '@/app/lib/types';
-import { useDraftIds, usePendingCount, matchDraftId } from '@/app/lib/offline/use-outbox';
+import { useDraftIds, useOutbox, matchDraftId } from '@/app/lib/offline/use-outbox';
+import { isUnsent } from '@/app/lib/offline/outbox';
+import { useOfflineReady } from '@/app/lib/offline/use-offline-ready';
+import { useSync } from '@/app/lib/offline/use-sync';
+import { QrHandoffDialog } from '@/app/ui/scout/qr-handoff';
 import { fmtRelative } from '@/app/lib/format';
 
 /** Scouter home: my next match, my breaks, my progress. */
@@ -26,7 +30,13 @@ export function ScouterHome() {
     const { session } = useSession();
     const { bundle, loading, noEvent, refresh, fromCache } = useBundle();
     const drafts = useDraftIds();
-    const pending = usePendingCount();
+    const outbox = useOutbox();
+    const { online, lastError } = useSync();
+    const offline = useOfflineReady();
+    const [qr, setQr] = useState<string[] | null>(null);
+    // This scouter's reports that have not reached the team yet (a shared phone may hold someone else's too).
+    const mine = useMemo(() => outbox.filter(r => isUnsent(r) && r.report.source !== 'qr' && (r.scouterId === undefined || r.scouterId === session?.scouterId)), [outbox, session]);
+    const pending = mine.length;
 
     const plan = useMemo(() => (bundle && session ? shiftPlan(bundle, session.scouterId) : null), [bundle, session]);
     const { data: stats } = useScouterStats();
@@ -72,16 +82,36 @@ export function ScouterHome() {
                             </Link>
                         )}
                         {pending > 0 && (
-                            <Link href="/uploads" className="focus-ring block rounded-2xl border border-warn/30 bg-warn/[0.07] p-4 hover:bg-warn/[0.12] transition-colors">
-                                <div className="flex items-center justify-between"><CardLabel className="text-warn">Pending uploads</CardLabel><CloudArrowUpIcon className="w-5 h-5 text-warn" /></div>
-                                <div className="mt-1 font-display text-2xl font-extrabold tabular-nums">{pending}</div>
-                                <div className="text-xs text-fg-muted">Sent automatically when online</div>
-                            </Link>
+                            <div className="rounded-2xl border border-warn/30 bg-warn/[0.07] p-4 space-y-3" data-testid="unsent-card">
+                                <Link href="/uploads" className="focus-ring block rounded-xl">
+                                    <div className="flex items-center justify-between"><CardLabel className="text-warn">Not sent yet</CardLabel><CloudArrowUpIcon className="w-5 h-5 text-warn" aria-hidden="true" /></div>
+                                    <div className="mt-1 font-display text-2xl font-extrabold tabular-nums">{pending} <span className="text-base font-semibold text-fg-muted">report{pending === 1 ? '' : 's'}</span></div>
+                                    <div className="text-xs text-fg-muted">{!online ? 'Safe on this phone · sent automatically when you have signal' : lastError ? 'Weak signal · safe on this phone, still trying' : 'Sending now'}</div>
+                                </Link>
+                                <Button variant="outline" className="w-full" onClick={() => setQr(mine.map(r => r.id))}><QrCodeIcon className="w-5 h-5" /> Show QR for a lead</Button>
+                            </div>
                         )}
-                        {fromCache && <p className="text-xs text-fg-subtle px-1">Schedule saved on this device · updated {fmtRelative(bundle?.fetchedAt)}</p>}
+                        <OfflineReadyLine ready={offline.ready} worker={offline.worker} iosTab={offline.iosTab} persisted={offline.persisted} online={online} />
+                        {bundle && <p className="text-xs text-fg-subtle px-1" data-testid="schedule-age">Schedule {fromCache ? 'saved on this device · ' : ''}updated {fmtRelative(bundle.fetchedAt)}</p>}
                     </aside>
                 </div>
             </PageBody>
+            {qr && <QrHandoffDialog ids={qr} onClose={() => setQr(null)} />}
+        </div>
+    );
+}
+
+/** "Ready offline" check a lead can glance at before scouters walk into a stadium with no signal. */
+function OfflineReadyLine({ ready, worker, iosTab, persisted, online }: { ready: boolean; worker: boolean; iosTab: boolean; persisted: boolean | null; online: boolean }) {
+    // The service worker is off in dev builds: nothing to report there.
+    if (process.env.NODE_ENV !== 'production' && !worker) return null;
+    return (
+        <div className="px-1 space-y-1" data-testid="offline-ready" data-ready={ready}>
+            <p className={`text-xs flex items-center gap-1.5 ${ready ? 'text-brand' : 'text-warn'}`}>
+                {ready ? <CheckCircleIcon className="w-4 h-4" aria-hidden="true" /> : online ? <ExclamationTriangleIcon className="w-4 h-4" aria-hidden="true" /> : <SignalSlashIcon className="w-4 h-4" aria-hidden="true" />}
+                {ready ? 'Ready to scout offline' : online ? 'Getting ready for offline… keep the app open a moment' : 'Not ready for offline: open the app once with signal'}
+            </p>
+            {iosTab && !persisted && <p className="text-xs text-fg-subtle">On iPhone, tap Share → Add to Home Screen so saved reports are never cleared.</p>}
         </div>
     );
 }

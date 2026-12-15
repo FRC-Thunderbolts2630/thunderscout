@@ -1,58 +1,65 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
-import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { useRef, useState } from 'react';
+import { CheckCircleIcon, QrCodeIcon } from '@heroicons/react/24/outline';
 import { Dialog } from '@/app/ui/primitives/dialog';
 import { Button } from '@/app/ui/primitives/button';
-import { db } from '@/app/lib/offline/db';
-import { encodeReports } from '@/app/lib/qr/payload';
+import { useToast } from '@/app/ui/primitives/toast';
 import { useSession } from '@/app/lib/auth/use-session';
-import type { ReportInput } from '@/app/lib/types';
+import { markHandoffConfirmed, markHandoffShown } from '@/app/lib/offline/outbox';
+import { parseAck } from '@/app/lib/qr/payload';
+import { QrCodes, useHandoffChunks } from './qr-codes';
+import { QrScanner } from './qr-scanner';
 
-/** Shows pending reports as one or more QR codes a lead scans on /admin/scan. */
-export function QrHandoffDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+/** Apply a lead's confirmation text to this phone's outbox. Returns how many of `ids` it covered, or null if it is not a confirmation. */
+export async function applyAck(text: string): Promise<number | null> {
+    const acked = parseAck(text);
+    if (!acked) return null;
+    return markHandoffConfirmed(acked);
+}
+
+/**
+ * Shows pending reports as one or more QR codes a lead scans on Admin → Scan QR, then lets the scouter
+ * scan the lead's confirmation code so the reports show "Lead has it", all with no signal on either phone.
+ */
+export function QrHandoffDialog({ ids, onClose, startConfirming = false }: { ids: string[]; onClose: () => void; startConfirming?: boolean }) {
     const { session } = useSession();
-    const [chunks, setChunks] = useState<string[] | null>(null);
-    const [svgs, setSvgs] = useState<string[]>([]);
-    const [i, setI] = useState(0);
-    const [auto, setAuto] = useState(true);
+    const toast = useToast();
+    const chunks = useHandoffChunks(ids, session ? { id: session.scouterId, name: session.name } : null);
+    const [confirming, setConfirming] = useState(startConfirming);
+    const [hint, setHint] = useState<string | null>(null);
 
-    useEffect(() => {
-        (async () => {
-            const items = await db().outbox.where('id').anyOf(ids).toArray();
-            const reports: ReportInput[] = items.map(it => {
-                const r = { ...it.report, source: 'qr' as const, scouter: session ? { id: session.scouterId, name: session.name } : undefined };
-                if (r.kind === 'pit') return { ...r, photos: [] };
-                return r;
-            });
-            const cs = await encodeReports(reports);
-            setChunks(cs);
-            setSvgs(await Promise.all(cs.map((c: string) => QRCode.toString(c, { type: 'svg', errorCorrectionLevel: 'L', margin: 1 }))));
-        })();
-    }, [ids, session]);
+    const close = () => { void markHandoffShown(ids); onClose(); };
 
-    useEffect(() => {
-        if (!auto || !chunks || chunks.length < 2) return;
-        const t = setInterval(() => setI(x => (x + 1) % chunks.length), 1500);
-        return () => clearInterval(t);
-    }, [auto, chunks]);
+    const seen = useRef(new Set<string>());
+    const onAck = async (text: string) => {
+        // The camera reports the same code on every frame: handle each text once.
+        if (seen.current.has(text)) return;
+        seen.current.add(text);
+        const n = await applyAck(text);
+        if (n === null) { setHint('That is not a lead confirmation code. Ask the lead to show "Confirmation for the scouter".'); return; }
+        if (n === 0) { setHint('That confirmation is for other reports.'); return; }
+        toast({ type: 'success', message: `Lead has ${n} report${n === 1 ? '' : 's'}. They still upload from this phone when it has signal.` });
+        onClose();
+    };
 
     return (
-        <Dialog title="Hand off by QR code" description={`A scouting lead scans this on Admin → Scan QR. ${ids.length} report${ids.length === 1 ? '' : 's'}.`} onClose={onClose} size="sm"
-            footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-            <div className="pb-3">
-                {!chunks ? <div className="skeleton aspect-square w-full rounded-xl" /> : (
+        <Dialog title="Hand off by QR code" description={`A scouting lead scans this on Manage → Scan QR. ${ids.length} report${ids.length === 1 ? '' : 's'}.`} onClose={close} size="sm"
+            footer={<Button variant="primary" onClick={close}>Done</Button>}>
+            <div className="pb-3 space-y-3">
+                {!confirming ? (
                     <>
-                        <div className="rounded-xl bg-white p-3 [&_svg]:w-full [&_svg]:h-auto" dangerouslySetInnerHTML={{ __html: svgs[i] ?? '' }} data-testid="qr-chunk" data-index={i} />
-                        {chunks.length > 1 && (
-                            <div className="mt-3 flex items-center justify-between">
-                                <Button variant="ghost" size="sm" onClick={() => { setAuto(false); setI(x => (x - 1 + chunks.length) % chunks.length); }} aria-label="Previous code"><ChevronLeftIcon className="w-4 h-4" /></Button>
-                                <span className="text-sm text-fg-muted tabular-nums">Code {i + 1} of {chunks.length} {auto && '· cycling'}</span>
-                                <Button variant="ghost" size="sm" onClick={() => { setAuto(false); setI(x => (x + 1) % chunks.length); }} aria-label="Next code"><ChevronRightIcon className="w-4 h-4" /></Button>
-                            </div>
-                        )}
-                        <p className="mt-2 text-xs text-fg-subtle text-center">Turn the screen brightness up. Reports are marked synced automatically once this phone is online again.</p>
+                        <QrCodes chunks={chunks} label="Report QR code" />
+                        <p className="text-xs text-fg-subtle text-center">Turn the screen brightness up. No need to screenshot: you can show this again any time from Uploads.</p>
+                        <Button variant="outline" className="w-full" onClick={() => { setHint(null); setConfirming(true); }}>
+                            <CheckCircleIcon className="w-5 h-5" /> Scan lead&apos;s confirmation
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        <QrScanner onText={onAck} prompt="Point the camera at the confirmation code on the lead's phone." pasteLabel="Confirmation text" pastePlaceholder="TSACK|…" />
+                        {hint && <p role="alert" className="text-sm text-warn">{hint}</p>}
+                        <Button variant="ghost" className="w-full" onClick={() => setConfirming(false)}><QrCodeIcon className="w-5 h-5" /> Show my QR code again</Button>
                     </>
                 )}
             </div>

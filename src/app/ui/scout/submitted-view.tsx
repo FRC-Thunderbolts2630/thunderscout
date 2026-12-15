@@ -1,9 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircleIcon, ClipboardDocumentCheckIcon, HomeIcon } from '@heroicons/react/24/outline';
+import { Card } from '@/app/ui/primitives/card';
+import { QrCodes, useHandoffChunks } from '@/app/ui/scout/qr-codes';
+import { QrHandoffDialog } from '@/app/ui/scout/qr-handoff';
+import { isUnsent } from '@/app/lib/offline/outbox';
 import { gameForYear } from '@/game';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Button } from '@/app/ui/primitives/button';
@@ -17,9 +21,12 @@ import { useBundle } from '@/app/lib/offline/use-bundle';
 import { useSession } from '@/app/lib/auth/use-session';
 import { nextSlotsFor } from '@/app/lib/schedule';
 import type { MatchReportInput } from '@/app/lib/types';
-import { xpForReport, levelFor } from '@/app/lib/gamification/score';
+import { xpForReport, levelFor, XP } from '@/app/lib/gamification/score';
 import { cachedMe } from '@/app/lib/hooks/use-scouter-stats';
 import { SparklesIcon } from '@heroicons/react/24/solid';
+
+/** With signal, how long to wait for the upload before offering the QR handoff anyway. */
+export const INLINE_QR_AFTER_MS = 10_000;
 
 /** The "report saved" screen; rendered inline by the form (works offline) and by /scout/submitted for deep links. */
 export function Submitted({ id }: { id: string }) {
@@ -34,10 +41,17 @@ export function Submitted({ id }: { id: string }) {
         const p = game.answersSchema.safeParse(report.data);
         return p.success ? game.computeDerived(p.data) : null;
     }, [game, report]);
-    const assigned = useMemo(() => !!report && !!bundle && bundle.assignments.some(a => a.matchKey === report.matchKey && a.station === report.station && a.scouterId === session?.scouterId), [report, bundle, session]);
-    const gained = report ? xpForReport(report.data, assigned) : 0;
+    const gained = report ? xpForReport(report.data) : 0;
     const [before] = useState(() => cachedMe());
     const levelUp = before && gained ? levelFor(before.xp + gained).level > before.level.level ? levelFor(before.xp + gained) : null : null;
+    // QR handoff shows by itself while the report has not reached the team: right away with no signal,
+    // or after INLINE_QR_AFTER_MS when there is signal but the upload has not finished.
+    const [waitedLong, setWaitedLong] = useState(false);
+    useEffect(() => { const t = setTimeout(() => setWaitedLong(true), INLINE_QR_AFTER_MS); return () => clearTimeout(t); }, []);
+    const showQr = !!item && isUnsent(item) && !item.handoff?.confirmedAt && (!online || waitedLong);
+    const chunks = useHandoffChunks(showQr ? [id] : [], session ? { id: session.scouterId, name: session.name } : null);
+    const [confirming, setConfirming] = useState(false);
+
     const next = useMemo(() => {
         if (!bundle || !session) return undefined;
         return nextSlotsFor(bundle, session.scouterId).find(s => s.match.key !== report?.matchKey);
@@ -52,7 +66,7 @@ export function Submitted({ id }: { id: string }) {
                     <div>
                         <h2 className="font-display text-2xl font-bold tracking-tight">{item?.label ?? 'Saved'}</h2>
                         <div className="mt-2 flex justify-center">
-                            {item ? <SyncBadge status={item.status} online={online} onRetry={() => { retryOne(item.id); syncNow(); }} /> : <span className="text-sm text-fg-muted">Looking for the report…</span>}
+                            {item ? <SyncBadge status={item.status} online={online} handoff={item.handoff} onRetry={() => { retryOne(item.id); syncNow(); }} /> : <span className="text-sm text-fg-muted">Looking for the report…</span>}
                         </div>
                         {item?.lastError && item.status === 'rejected' && <p className="mt-1 text-xs text-danger">{item.lastError}</p>}
                         {gained > 0 && (
@@ -60,12 +74,23 @@ export function Submitted({ id }: { id: string }) {
                                 <span data-testid="xp-gain" className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-brand/15 text-brand font-display font-extrabold text-lg tabular-nums animate-pop-in">
                                     <SparklesIcon className="w-5 h-5" aria-hidden="true" /> +{gained} XP
                                 </span>
-                                <span className="text-xs text-fg-muted">{assigned ? 'Assigned match bonus included' : 'Scout your assigned matches for +5 bonus'}</span>
+                                <span className="text-xs text-fg-muted">Count carefully: accuracy earns up to +{XP.accuracyMax} more once the match is checked</span>
                                 {levelUp && <span className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2 text-sm font-semibold text-warn animate-fade-up">Level up: level {levelUp.level}, {levelUp.title}</span>}
                             </div>
                         )}
                         {report?.flags?.length ? <p className="mt-2 text-xs text-warn">Flagged for a lead to check: {report.flags.join(' · ')}</p> : null}
                     </div>
+                    {showQr && (
+                        <Card className="p-4 text-left space-y-3" data-testid="inline-qr">
+                            <div>
+                                <CardLabel>Hand off by QR</CardLabel>
+                                <p className="text-sm text-fg-muted mt-1">Walk outside to send, or let a lead scan this on Manage → Scan QR.</p>
+                            </div>
+                            <div className="max-w-[280px] mx-auto"><QrCodes chunks={chunks} label="Report QR code" /></div>
+                            <Button variant="outline" className="w-full" onClick={() => setConfirming(true)}><CheckCircleIcon className="w-5 h-5" /> Scan lead&apos;s confirmation</Button>
+                        </Card>
+                    )}
+                    {confirming && <QrHandoffDialog ids={[id]} startConfirming onClose={() => setConfirming(false)} />}
                     {derived && game && (
                         <div className="grid grid-cols-4 gap-2 text-left">
                             {game.summaryCards.map(c => (

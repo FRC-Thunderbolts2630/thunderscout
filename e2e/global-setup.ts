@@ -4,7 +4,8 @@ import { cleanupQa, rememberActiveEvent } from './helpers';
 
 // Start from a clean slate even if a previous run was aborted.
 export default async function globalSetup() {
-    const baseURL = config.use?.baseURL as string;
+    // The offline suite (playwright.offline.config.ts) runs a production server on its own port.
+    const baseURL = process.env.QA_BASE_URL ?? (config.use?.baseURL as string);
     const ctx = await request.newContext({ baseURL });
     try {
         const health = await ctx.get('/api/health');

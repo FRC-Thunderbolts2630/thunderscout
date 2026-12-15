@@ -26,6 +26,7 @@ import { syncNow } from '@/app/lib/offline/sync-engine';
 import { matchDraftId } from '@/app/lib/offline/use-outbox';
 import { STATIONS, matchLabel, stationLabel, teamAtStation, type Match, type MatchReportInput, type Station } from '@/app/lib/types';
 import { Submitted } from '@/app/ui/scout/submitted-view';
+import { slotHref } from '@/app/lib/routes';
 
 type Step = Stage | 'review';
 const STEPS: Step[] = [...STAGES, 'review'];
@@ -151,7 +152,7 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
             id, kind: 'match', eventId: event.id, eventKey: event.key, matchKey, teamNumber: team, station, gameYear: game.year, formVersion: game.formVersion,
             data: parsed.data as Record<string, unknown>, flags, timing: { startedAt, activeSeconds }, clientCreatedAt: existing?.report.clientCreatedAt ?? now, clientSubmittedAt: now,
         };
-        await enqueue(report, `${match ? matchLabel(match) : matchKey} · ${stationLabel(station)} · ${team}`);
+        await enqueue(report, `${match ? matchLabel(match) : matchKey} · ${stationLabel(station)} · ${team}`, { id: session.scouterId, name: session.name });
         if (draftId) await db().drafts.delete(draftId);
         syncNow();
         // Rendered in place (no navigation) so it works with no connection; the URL still deep-links.
@@ -200,7 +201,7 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
                 <StageStepper stages={stagesForStepper} current={step} visited={visited} onJump={s => go(s as Step)} timer={timerPill} />
             </PageHeader>
             <MenuSurface open={!!switchMenu} onClose={() => setSwitchMenu(null)} anchor={switchMenu} label="Switch robot" title="Switch robot"
-                items={match ? STATIONS.map(s => ({ label: `${stationLabel(s)} · ${teamAtStation(match, s) ?? '—'}`, disabled: s === station, onSelect: () => router.replace(`/scout/${matchKey}/${s}`) })) : []} />
+                items={match ? STATIONS.map(s => ({ label: `${stationLabel(s)} · ${teamAtStation(match, s) ?? '—'}`, disabled: s === station, onSelect: () => router.replace(slotHref(matchKey, s)) })) : []} />
 
             <form data-testid="match-form" data-stage={step} data-match={matchKey} data-station={station} onSubmit={e => e.preventDefault()}
                 className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3">

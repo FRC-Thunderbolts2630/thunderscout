@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@/app/lib/types';
 
-const KEY = 'thunderscout_session';
+import { readCachedSession as readCache, writeCachedSession as writeCache } from './session-cache';
 
 type SessionState = {
     session: Session | null;
@@ -17,12 +17,6 @@ const Ctx = createContext<SessionState>({ session: null, ready: false, refresh: 
 
 export const useSession = () => useContext(Ctx);
 
-const readCache = (): Session | null => {
-    try { const raw = localStorage.getItem(KEY); return raw ? JSON.parse(raw) as Session : null; } catch { return null; }
-};
-const writeCache = (s: Session | null) => {
-    try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* ignore */ }
-};
 
 /** Forget the cached session without re-rendering, for a sign-out that ends in a full page load. */
 export const clearCachedSession = () => writeCache(null);
@@ -39,7 +33,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     const refresh = useCallback(async () => {
         try {
-            const res = await fetch('/api/auth/me', { cache: 'no-store' });
+            // Timeout: on weak signal the cached session must take over instead of leaving the app waiting.
+            const res = await fetch('/api/auth/me', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
             if (res.status === 401) { setSession(null); return null; }
             if (!res.ok) return readCache();
             const data = await res.json() as { session: Session };

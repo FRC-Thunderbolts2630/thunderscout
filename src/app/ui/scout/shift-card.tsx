@@ -8,6 +8,7 @@ import { StationBadge } from './station-badge';
 import type { ShiftPlan } from '@/app/lib/shift-plan';
 import { matchLabel } from '@/app/lib/types';
 import { fmtTime } from '@/app/lib/format';
+import { slotHref } from '@/app/lib/routes';
 
 const TIPS = ['Drink some water', 'Charge your phone', 'Check Pending uploads', 'Stretch your legs', 'Grab a snack', 'Watch the next match from the stands'];
 
@@ -44,7 +45,7 @@ export function ShiftCard({ plan, timezone, hasDraft, created = true }: { plan: 
     }
 
     const slot = s.slot;
-    const href = `/scout/${slot.match.key}/${slot.station}`;
+    const href = slotHref(slot.match.key, slot.station);
     const draft = hasDraft?.(slot.match.key, slot.station);
     const mins = s.kind === 'now' ? null : minutes ?? s.minutesAway;
 

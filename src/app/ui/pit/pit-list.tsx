@@ -17,6 +17,7 @@ import { useBundle } from '@/app/lib/offline/use-bundle';
 import { useDraftIds, pitDraftId } from '@/app/lib/offline/use-outbox';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/app/lib/offline/db';
+import { pitHref } from '@/app/lib/routes';
 
 type Filter = 'all' | 'todo' | 'done';
 
@@ -68,7 +69,7 @@ export function PitList() {
                                         const isDone = done.has(t.number);
                                         const hasDraft = bundle && drafts.has(pitDraftId(bundle.event.id, t.number));
                                         return (
-                                            <Link key={t.number} href={`/pit/${t.number}`} data-testid="pit-card" data-team={t.number} data-status={isDone ? 'done' : hasDraft ? 'draft' : 'todo'}
+                                            <Link key={t.number} href={pitHref(t.number)} data-testid="pit-card" data-team={t.number} data-status={isDone ? 'done' : hasDraft ? 'draft' : 'todo'}
                                                 aria-label={`Pit scout team ${t.number}`}
                                                 style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}
                                                 className={clsx('focus-ring animate-fade-up relative rounded-2xl border bg-surface p-3.5 hover:border-brand/40 hover:bg-surface-2 transition-colors',

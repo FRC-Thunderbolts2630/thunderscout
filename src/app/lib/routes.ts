@@ -85,3 +85,12 @@ export function requiredCap(pathname: string): Cap | null {
 
 export const isActivePath = (pathname: string, path: string) =>
     path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(path + '/');
+
+/*
+ * Scouting forms live on static shell pages with the slot in the query string, so one cached page
+ * serves every match and team with no signal (see src/app/sw.ts and lib/offline/warm-cache.ts).
+ */
+export const SLOT_PATH = '/scout/slot';
+export const PIT_TEAM_PATH = '/pit/team';
+export const slotHref = (matchKey: string, station: string) => `${SLOT_PATH}?m=${encodeURIComponent(matchKey)}&s=${encodeURIComponent(station)}`;
+export const pitHref = (team: number) => `${PIT_TEAM_PATH}?t=${team}`;

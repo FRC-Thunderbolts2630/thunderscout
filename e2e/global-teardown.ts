@@ -4,7 +4,8 @@ import { cleanupQa, restoreActiveEvent } from './helpers';
 
 // Always remove QA data, even when tests fail midway.
 export default async function globalTeardown() {
-    const baseURL = config.use?.baseURL as string;
+    // The offline suite (playwright.offline.config.ts) runs a production server on its own port.
+    const baseURL = process.env.QA_BASE_URL ?? (config.use?.baseURL as string);
     const ctx = await request.newContext({ baseURL });
     try {
         await cleanupQa(ctx);

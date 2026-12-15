@@ -13,6 +13,10 @@ import { useConfirm } from '@/app/ui/primitives/confirm';
 import { api, ApiError } from '@/app/lib/client-api';
 import { isStaff } from '@/app/lib/auth/permissions';
 import { ROLE_LABELS } from '@/app/lib/types';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, type OutboxItem } from '@/app/lib/offline/db';
+import { isUnsent } from '@/app/lib/offline/outbox';
+import { clearWarmedAt } from '@/app/lib/offline/warm-cache';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const pinProps = { type: 'password', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 12 } as const;
@@ -27,10 +31,21 @@ export default function SettingsPage() {
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [signingOut, setSigningOut] = useState(false);
+    // Kept live so the sign-out dialog opens at once (no storage read between the tap and the dialog);
+    // undefined only for the first moment after the page opens, then signOut reads storage itself.
+    const outbox = useLiveQuery(() => db().outbox.toArray(), []);
+    const countMine = (rows: OutboxItem[]) => rows.filter(r => isUnsent(r) && r.report.source !== 'qr' && (r.scouterId === undefined || r.scouterId === session?.scouterId)).length;
     const min = session && isStaff(session.role) ? 6 : 4;
 
     const signOut = async () => {
-        if (!(await confirm({ title: 'Sign out?', message: 'Reports still waiting to upload stay on this device and upload after you sign in again.', confirmLabel: 'Sign out' }))) return;
+        const mine = countMine(outbox ?? await db().outbox.toArray());
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const message = mine === 0
+            ? 'You need signal to sign in again.'
+            : offline
+                ? `${mine} report${mine === 1 ? ' is' : 's are'} not sent yet and there is no signal, so you cannot sign back in here. They stay on this phone and upload only when you sign in again. Hand them off by QR first (Uploads → Show all as QR code).`
+                : `${mine} report${mine === 1 ? ' is' : 's are'} not sent yet. They stay on this phone and upload only when you sign in again.`;
+        if (!(await confirm({ title: mine ? 'Sign out with reports not sent?' : 'Sign out?', message, confirmLabel: 'Sign out', danger: mine > 0 }))) return;
         setSigningOut(true);
         // Clearing the httpOnly cookie needs the server, but a slow or dead venue network must not keep the
         // user stuck here: give it a few seconds (keepalive lets it finish after we leave), then go anyway.
@@ -40,6 +55,7 @@ export default function SettingsPage() {
         // reload below then interrupts, wiping anything already typed there. The full page load is the one
         // navigation, and it drops every bit of the previous user's in-memory state (shared phones).
         clearCachedSession();
+        clearWarmedAt();
         window.location.replace('/login');
     };
 

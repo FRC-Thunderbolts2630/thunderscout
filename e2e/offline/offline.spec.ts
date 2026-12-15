@@ -1,0 +1,179 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { loginAs, qaName } from '../helpers';
+import { seedEvent, type SeededEvent } from '../seed';
+
+/*
+ * Stadium with no signal, against a production build with the real service worker
+ * (playwright.offline.config.ts). Each test gets the phone ready while online, cuts the network with
+ * context.setOffline(true) and checks that scouting, saving, QR handoff and later upload all work.
+ */
+
+let event: SeededEvent;
+test.beforeEach(async ({ request }) => { event = await seedEvent(request, { label: 'offline' }); });
+
+const BATCH = '**/api/reports/batch';
+
+/** Wait until the service worker controls the page and the scouting pages are stored for offline use. */
+async function waitForOfflineReady(page: Page, opts: { scouterHome?: boolean } = { scouterHome: true }) {
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+    await page.waitForFunction(() => !!localStorage.getItem('thunderscout_warmed_at'), null, { timeout: 60_000 });
+    // The schedule is saved on the phone once Home has loaded it.
+    await page.waitForFunction(async () => {
+        const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('thunderscout'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        try {
+            if (!db.objectStoreNames.contains('bundles')) return false;
+            return await new Promise<boolean>(res => { const q = db.transaction('bundles').objectStore('bundles').get('active'); q.onsuccess = () => res(!!q.result); q.onerror = () => res(false); });
+        } finally { db.close(); }
+    }, null, { timeout: 30_000 });
+    // The "Ready to scout offline" line is on the scouter home (a lead's home is the scouting board).
+    if (opts.scouterHome) await expect(page.getByTestId('offline-ready')).toHaveAttribute('data-ready', 'true');
+}
+
+async function readyScouter(page: Page, role: 'scouter' | 'lead' = 'scouter') {
+    await loginAs(page, qaName(role), { role });
+    await page.goto('/');
+    await waitForOfflineReady(page, { scouterHome: role === 'scouter' });
+}
+
+const slotUrl = (match: number, station: string) => `/scout/slot?m=${event.key}_qm${match}&s=${station}`;
+
+/** The service worker's last resort is public/offline.html ("ThunderScout · offline"): it must never be needed. */
+async function expectNotOfflinePage(page: Page) {
+    await expect(page).not.toHaveTitle('ThunderScout · offline');
+    await expect(page.locator('main, [data-testid="match-form"], h1').first()).toBeVisible();
+}
+
+/** No-show: the quickest complete report. */
+async function submitNoShow(page: Page) {
+    await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'pregame');
+    await page.getByRole('button', { name: 'Robot did not show' }).last().click();
+    await page.getByRole('button', { name: 'No-show' }).click();
+    await page.getByRole('button', { name: 'Submit report' }).click();
+    await expect(page).toHaveURL(/\/scout\/submitted\?report=/);
+    return new URL(page.url()).searchParams.get('report')!;
+}
+
+async function setRowStatus(page: Page, id: string, status: string) {
+    await page.evaluate(async ([id, status]) => {
+        const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('thunderscout'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        await new Promise<void>((res, rej) => {
+            const store = db.transaction('outbox', 'readwrite').objectStore('outbox');
+            const g = store.get(id);
+            g.onsuccess = () => { const p = store.put({ ...g.result, status }); p.onsuccess = () => res(); p.onerror = () => rej(p.error); };
+            g.onerror = () => rej(g.error);
+        });
+        db.close();
+    }, [id, status] as const);
+}
+
+const online = (ctx: BrowserContext) => ctx.setOffline(false);
+const offline = (ctx: BrowserContext) => ctx.setOffline(true);
+
+test.describe('no signal in the stadium (production build + service worker)', () => {
+    test('a slot never opened before opens offline, is scouted and saved, and uploads later @phone', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(3, 'blue2'));
+        await expectNotOfflinePage(page);
+        const id = await submitNoShow(page);
+        await expect(page.getByTestId('sync-status')).toHaveText(/will send when online/i);
+        await expect(page.getByTestId('inline-qr')).toBeVisible();
+
+        await online(context);
+        await expect(page.getByTestId('sync-status')).toHaveText(/Synced/, { timeout: 30_000 });
+        await page.goto('/uploads');
+        await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'synced');
+    });
+
+    test('cold reloads with no signal: home, uploads, a slot and a pit page all open; the outbox survives', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(2, 'red1'));
+        const id = await submitNoShow(page);
+
+        for (const path of ['/', '/uploads', slotUrl(4, 'blue3'), '/pit/team?t=4590', '/scout']) {
+            await page.goto(path);
+            await expectNotOfflinePage(page);
+        }
+        await page.goto('/uploads');
+        await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'pending');
+        await page.goto('/pit/team?t=4590');
+        await expect(page.getByRole('button', { name: /Save/ }).first()).toBeVisible();
+        await online(context);
+    });
+
+    test('QR made later: submit offline, reload offline, then show the QR from Uploads', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(1, 'blue1'));
+        const id = await submitNoShow(page);
+        await page.reload();
+        await page.goto('/uploads');
+        await page.locator(`[data-report="${id}"]`).getByRole('button', { name: 'Show as QR code' }).click();
+        await expect(page.getByRole('dialog').getByTestId('qr-chunk')).toHaveAttribute('data-payload', /^TS\|/);
+        await online(context);
+    });
+
+    test('an upload cut off mid-way (tab killed) is retried after the app opens again', async ({ page }) => {
+        await readyScouter(page);
+        await page.route(BATCH, r => r.abort('internetdisconnected'));
+        await page.goto(slotUrl(4, 'red2'));
+        const id = await submitNoShow(page);
+        await setRowStatus(page, id, 'uploading');
+        await page.unroute(BATCH);
+        await page.goto('/uploads');
+        await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
+    });
+
+    test('one bar of signal: a request that never answers times out instead of blocking sync', async ({ page }) => {
+        await readyScouter(page);
+        await page.route(BATCH, () => { /* never answer */ });
+        await page.goto(slotUrl(3, 'red3'));
+        const id = await submitNoShow(page);
+        await page.goto('/uploads');
+        const row = page.locator(`[data-report="${id}"]`);
+        await expect(row).toContainText('No answer from the server', { timeout: 40_000 });
+        await expect(row).toHaveAttribute('data-status', 'pending');
+        await page.unroute(BATCH);
+        await page.reload();
+        await expect(row).toHaveAttribute('data-status', 'synced', { timeout: 40_000 });
+    });
+
+    test('lead scanner opens with no signal and keeps scanned reports until there is signal', async ({ page, context, browser }) => {
+        // Scouter makes a report and its QR text (uploads blocked so it stays on the phone).
+        await readyScouter(page);
+        await page.route(BATCH, r => r.abort('internetdisconnected'));
+        await page.goto(slotUrl(2, 'blue3'));
+        const id = await submitNoShow(page);
+        await page.goto('/uploads');
+        await page.locator(`[data-report="${id}"]`).getByRole('button', { name: 'Show as QR code' }).click();
+        const chunk = await page.getByRole('dialog').getByTestId('qr-chunk').getAttribute('data-payload');
+
+        const leadCtx = await browser.newContext({ serviceWorkers: 'allow' });
+        const lead = await leadCtx.newPage();
+        await readyScouter(lead, 'lead');
+        await leadCtx.setOffline(true);
+        await lead.goto('/admin/scan');
+        await expect(lead.getByRole('heading', { name: 'Scan QR handoff' })).toBeVisible();
+        await lead.locator('summary', { hasText: 'Paste code text instead' }).click();
+        await lead.getByLabel('Code text').fill(chunk!);
+        await lead.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(lead.getByTestId('received-item')).toHaveAttribute('data-status', 'pending');
+        await expect(lead.getByTestId('ack-card').getByTestId('qr-chunk')).toHaveAttribute('data-payload', /^TSACK\|/);
+        await lead.reload();
+        await expect(lead.getByTestId('received-item')).toHaveCount(1);
+        await leadCtx.setOffline(false);
+        await expect(lead.getByTestId('received-item')).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
+        await leadCtx.close();
+        await context.setOffline(false);
+    });
+
+    test('old slot links redirect to the offline-ready page', async ({ page }) => {
+        await readyScouter(page);
+        await page.goto(`/scout/${event.key}_qm1/red1`);
+        await expect(page).toHaveURL(new RegExp(`/scout/slot\\?m=${event.key}_qm1&s=red1`));
+        await expect(page.getByTestId('match-form')).toBeVisible();
+        await page.goto('/pit/2630');
+        await expect(page).toHaveURL(/\/pit\/team\?t=2630/);
+    });
+});
