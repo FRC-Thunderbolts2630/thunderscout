@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { SparklesIcon, ArrowPathIcon, ArrowUturnLeftIcon, CheckCircleIcon, UserGroupIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
+import { SparklesIcon, ArrowPathIcon, ArrowUturnLeftIcon, CheckCircleIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button } from '@/app/ui/primitives/button';
 import { Tag } from '@/app/ui/primitives/pill';
@@ -176,33 +176,57 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                         </table>
                     </div>
 
-                    <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-                        <div>
-                            <label htmlFor="block-size" className="block text-sm font-medium mb-1.5">Matches in a row</label>
+                    <section aria-label="Rotation" className="rounded-xl border border-line/[0.08] p-3 sm:p-4 space-y-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <label htmlFor="block-size" className="text-sm font-semibold">Shift length</label>
                             <div className="flex items-center gap-2">
-                                <Button size="sm" variant="outline" aria-label="Fewer matches in a row" onClick={() => setBlock(b => Math.max(1, b - 1))}>−</Button>
+                                <Button size="sm" variant="outline" aria-label="Shorter shifts" onClick={() => setBlock(b => Math.max(1, b - 1))}>−</Button>
                                 <input id="block-size" type="number" inputMode="numeric" min={1} max={20} value={block} onChange={e => setBlock(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
                                     className="w-16 h-10 sm:h-9 rounded-lg bg-surface border border-line/12 px-2 text-center tabular-nums text-fg" />
-                                <Button size="sm" variant="outline" aria-label="More matches in a row" onClick={() => setBlock(b => Math.min(20, b + 1))}>+</Button>
+                                <Button size="sm" variant="outline" aria-label="Longer shifts" onClick={() => setBlock(b => Math.min(20, b + 1))}>+</Button>
                             </div>
+                            <span className="text-sm text-fg-muted">matches in a row, then a break</span>
                         </div>
-                        <p className="flex-1 min-w-[14rem] text-sm text-fg-muted" data-testid="setup-preview">
-                            <InformationCircleIcon className="inline w-4 h-4 mr-1 -mt-0.5 text-fg-subtle" aria-hidden="true" />
-                            {!scouting.length ? 'Nobody is scouting: tap Everyone or a scouter\'s days.'
-                                : !preview ? 'Working out the rotation…'
-                                : <>Each scouter works {block} match{block === 1 ? '' : 'es'}, then rests.{' '}
-                                    {slotsRange && <>About <b className="text-fg tabular-nums">{slotsRange[0] === slotsRange[1] ? slotsRange[0] : `${slotsRange[0]}–${slotsRange[1]}`}</b> matches each</>}
-                                    {teamsRange && <>, seeing <b className="text-fg tabular-nums">{teamsRange[0]}–{teamsRange[1]}</b> different robots (at most {maxSame}× the same one)</>}.
-                                    {preview.openSlots > 0 && <span className="text-warn"> {preview.openSlots} slots stay open: add scouters for full coverage.</span>}</>}
+                        <p className="text-sm text-fg-muted">
+                            Every match needs 6 scouters, one per robot. {scouting.length > 6
+                                ? <>With <b className="text-fg">{scouting.length}</b> scouters, 6 work a shift of {block} match{block === 1 ? '' : 'es'} while the others rest, then they swap.</>
+                                : scouting.length === 6 ? <>With exactly 6 scouters everyone works every match: there are no breaks.</>
+                                : <>With only <b className="text-fg">{scouting.length}</b> scouter{scouting.length === 1 ? '' : 's'}, some robots are not scouted in every match.</>}
                         </p>
-                        <Button variant="primary" onClick={create} loading={busy} disabled={!scouting.length || s.matchCount === 0} data-testid="create-assignments">
-                            {s.created ? <><ArrowPathIcon className="w-4 h-4" /> Rebuild</> : <><SparklesIcon className="w-4 h-4" /> Create assignments</>}
-                        </Button>
-                    </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="setup-preview">
+                            {!scouting.length ? <p className="sm:col-span-3 text-sm text-fg-muted">Nobody is scouting: tap Everyone or a scouter&apos;s days.</p>
+                                : !preview ? <p className="sm:col-span-3 text-sm text-fg-muted">Working out the rotation…</p>
+                                : <>
+                                    <Figure label="Matches per scouter" value={slotsRange ? `about ${Math.round(pl.reduce((a, l) => a + l.slots, 0) / pl.length)}` : '–'}
+                                        sub={slotsRange ? (slotsRange[0] === slotsRange[1] ? 'the same for everyone' : `between ${slotsRange[0]} and ${slotsRange[1]}, depending on their days`) : ''} />
+                                    <Figure label="Break between shifts" value={scouting.length > 6 ? `about ${Math.max(1, Math.round((block * (scouting.length - 6)) / 6))} matches` : 'none'}
+                                        sub={scouting.length > 6 ? 'longer when more scouters come' : 'add scouters to give breaks'} />
+                                    <Figure label="Robots each scouter sees" value={teamsRange ? `${teamsRange[0]}–${teamsRange[1]} teams` : '–'}
+                                        sub={maxSame ? `never more than ${maxSame}× the same robot` : ''} />
+                                </>}
+                        </div>
+                        {preview && preview.openSlots > 0 && <p className="text-sm text-warn">{preview.openSlots} robot slots stay unscouted: add scouters or days for full coverage.</p>}
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {!s.created && <span className="text-xs text-fg-subtle">Scouters see their matches after you press it.</span>}
+                            <Button variant="primary" onClick={create} loading={busy} disabled={!scouting.length || s.matchCount === 0} data-testid="create-assignments">
+                                {s.created ? <><ArrowPathIcon className="w-4 h-4" /> Rebuild</> : <><SparklesIcon className="w-4 h-4" /> Create assignments</>}
+                            </Button>
+                        </div>
+                    </section>
                     {s.matchCount === 0 && <p className="text-xs text-fg-subtle">The event has no schedule yet. Sync it or paste it on the Event page first.</p>}
                 </>
             )}
         </Card>
+    );
+}
+
+function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
+    return (
+        <div className="rounded-lg bg-surface-2 px-3 py-2.5">
+            <div className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted">{label}</div>
+            <div className="font-display text-xl font-bold tabular-nums">{value}</div>
+            {sub && <div className="text-xs text-fg-subtle">{sub}</div>}
+        </div>
     );
 }
 

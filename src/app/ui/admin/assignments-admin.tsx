@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { ArrowsRightLeftIcon, ClipboardDocumentIcon, TableCellsIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { MenuSurface, type MenuItem } from '@/app/ui/primitives/menu';
-import { Pill, Tag } from '@/app/ui/primitives/pill';
+import { Tag } from '@/app/ui/primitives/pill';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { EmptyState } from '@/app/ui/primitives/empty-state';
 import { useToast } from '@/app/ui/primitives/toast';
@@ -25,7 +25,6 @@ export function AssignmentsAdmin() {
     const toast = useToast();
     const [data, setData] = useState<Data | null>(null);
     const [noEvent, setNoEvent] = useState(false);
-    const [auto, setAuto] = useState<{ auto: boolean; blockSize: number }>({ auto: true, blockSize: 5 });
     const [filterScouter, setFilterScouter] = useState<number | 'all'>('all');
     const [menu, setMenu] = useState<{ anchor: DOMRect; match: Match; station: Station } | null>(null);
     const [swapFrom, setSwapFrom] = useState<Assignment | null>(null);
@@ -33,7 +32,6 @@ export function AssignmentsAdmin() {
     const load = useCallback(async () => {
         try {
             setData(await api<Data>('/api/admin/assignments')); setNoEvent(false);
-            api<{ auto: boolean; blockSize: number }>('/api/admin/availability').then(a => setAuto({ auto: a.auto, blockSize: a.blockSize })).catch(() => {});
         }
         catch (e) { if (e instanceof ApiError && e.reason === 'no_event') setNoEvent(true); else toast({ type: 'error', message: (e as Error).message }); }
     }, [toast]);
@@ -41,9 +39,8 @@ export function AssignmentsAdmin() {
 
     const byKey = useMemo(() => new Map((data?.assignments ?? []).map(a => [`${a.matchId}:${a.station}`, a])), [data]);
     const nameOf = useMemo(() => new Map((data?.scouters ?? []).map(s => [s.id, s.name])), [data]);
-    // Scouters who can be put on a slot by hand, and the spread of slots among those who have any.
+    // Scouters who can be put on a slot by hand.
     const scouts = useMemo(() => (data?.scouters ?? []).filter(s => s.active && scoutsMatches(s.role)), [data]);
-    const spread = useMemo(() => { const ids = [...new Set((data?.assignments ?? []).map(a => a.scouterId))]; const v = ids.map(id => perScouterOf(data?.assignments ?? [], id)); return v.length ? { min: Math.min(...v), max: Math.max(...v), avg: v.reduce((a, b) => a + b, 0) / v.length } : null; }, [data]);
     const locked = useMemo(() => new Set(data?.lockedMatchIds ?? []), [data]);
     const perScouter = useMemo(() => { const m = new Map<number, number>(); for (const a of data?.assignments ?? []) m.set(a.scouterId, (m.get(a.scouterId) ?? 0) + 1); return m; }, [data]);
 
@@ -78,15 +75,14 @@ export function AssignmentsAdmin() {
             <PageHeader title="Assignments" back={{ href: '/admin', label: 'Manage' }} status={<EventChip event={data?.event} />}
                 menuItems={[{ label: 'Copy as table (TSV)', icon: ClipboardDocumentIcon, onSelect: copyTsv }]} />
             <PageBody>
-                <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">
+                <div className="max-w-7xl w-full mx-auto flex flex-col gap-3">
                     {noEvent && <NoEvent />}
                     {!noEvent && !data && <SkeletonRows rows={10} height={44} />}
                     {data && (
                         <>
                             <EventSetup onChanged={load} />
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Pill tone={auto.auto ? 'info' : 'muted'} dot testId="auto-pill">{auto.auto ? 'Auto' : 'Manual'} · blocks of {auto.blockSize}</Pill>
-                                {spread && <Pill tone={spread.max - spread.min > auto.blockSize ? 'warn' : 'muted'} dot testId="fairness">Slots each: <span className="tabular-nums font-semibold text-fg">{spread.min}–{spread.max}</span> (avg {spread.avg.toFixed(1)})</Pill>}
+                            <div className="flex flex-wrap items-center gap-2 pt-2">
+                                <h2 className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted">Who scouts each match</h2>
                                 {swapFrom && <Tag tone="info"><ArrowsRightLeftIcon className="w-3 h-3 mr-1" />Pick the slot to swap with {nameOf.get(swapFrom.scouterId)} · <button className="underline" onClick={() => setSwapFrom(null)}>cancel</button></Tag>}
                                 <div className="ml-auto flex items-center gap-2">
                                     <label className="text-xs text-fg-muted" htmlFor="filter-scouter">Show</label>
@@ -97,7 +93,7 @@ export function AssignmentsAdmin() {
                                 </div>
                             </div>
                             {data.matches.length === 0 ? <EmptyState compact icon={TableCellsIcon} title="No schedule yet" description="Sync the event or paste a schedule first." /> : (
-                                <div className="relative -mx-4 sm:mx-0 sm:rounded-2xl border-y sm:border border-line/[0.08] bg-surface overflow-auto flex-1 min-h-0">
+                                <div className="relative -mx-4 sm:mx-0 sm:rounded-2xl border-y sm:border border-line/[0.08] bg-surface overflow-auto max-h-[75vh]" data-testid="assignments-grid">
                                     <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="Assignments grid">
                                         <thead className="sticky top-0 z-20">
                                             <tr className="h-12 bg-surface-2 text-[11px] uppercase tracking-wider font-semibold text-fg-muted">

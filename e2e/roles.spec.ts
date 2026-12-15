@@ -86,7 +86,7 @@ test.describe('roles', () => {
         await expect(setupCard).toContainText('Not created yet');
         await expect(setupCard.locator(`[data-testid="roster-row"][data-scouter="${names[0]}"]`)).toContainText('Scouting');
         // Nobody / Everyone work in one tap each (wait for the preview first: the page has settled).
-        await expect(page.getByTestId('setup-preview')).toContainText(/matches each|Nobody is scouting/, { timeout: 30_000 });
+        await expect(page.getByTestId('setup-preview')).toContainText(/Matches per scouter|Nobody is scouting/, { timeout: 30_000 });
         await setupCard.getByRole('button', { name: 'Nobody' }).click();
         await expect(setupCard.getByTestId('roster-count')).toHaveText('0', { timeout: 20_000 });
         await setupCard.getByRole('button', { name: 'Everyone' }).click();
@@ -96,7 +96,7 @@ test.describe('roles', () => {
         const others = setup.scouts.map((x: { id: number }) => x.id).filter((id: number) => !ids.includes(id));
         if (others.length) expect((await request.put('/api/admin/availability', { data: { eventId: ev.id, scouterIds: others, scouting: false } })).ok()).toBeTruthy();
         await page.reload();
-        await expect(page.getByTestId('setup-preview')).toContainText(/matches each/);
+        await expect(page.getByTestId('setup-preview')).toContainText('Matches per scouter');
         await setupCard.getByTestId('create-assignments').click();
         await expect(setupCard).toContainText('Live');
 
