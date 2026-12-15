@@ -114,14 +114,43 @@ test.describe('roles', () => {
         }
         expect(Math.max(...seen.values())).toBeLessThanOrEqual(3);
 
-        // 3. A cell set by hand is locked and survives a rebuild.
+        // 3. A cell set by hand is locked and survives a rebuild; nobody can take a second robot in one match.
         const q12 = data.matches.find(m => m.key === `${ev.key}_qm12`)!.id;
-        expect((await request.post('/api/admin/assignments/set', { data: { eventId: ev.id, matchId: q12, station: 'blue3', scouterId: ids[0] } })).ok()).toBeTruthy();
+        const inQ12 = data.assignments.filter(a => a.matchId === q12 && a.station !== 'blue3');
+        const busy = inQ12.find(a => ids.includes(a.scouterId))!;
+        expect((await request.post('/api/admin/assignments/set', { data: { eventId: ev.id, matchId: q12, station: 'blue3', scouterId: busy.scouterId } })).status()).toBe(400);
+        const handPick = ids.find(id => !inQ12.some(a => a.scouterId === id))!;
+        expect((await request.post('/api/admin/assignments/set', { data: { eventId: ev.id, matchId: q12, station: 'blue3', scouterId: handPick } })).ok()).toBeTruthy();
         expect((await (await request.post('/api/admin/assignments/rebalance', { data: { eventId: ev.id } })).json()).ran).toBe(true);
         data = await load();
         const cell = data.assignments.find(a => a.matchId === q12 && a.station === 'blue3')!;
-        expect(cell.scouterId).toBe(ids[0]);
+        expect(cell.scouterId).toBe(handPick);
         expect(cell.locked).toBe(true);
+
+        // 3b. The picker: tap a robot, people already in that match are disabled, one tap assigns (lock),
+        // Undo puts the previous scouter back, "Let the app choose" removes the lock.
+        await page.goto('/admin/assignments');
+        await expect(page.getByTestId('slot-locked')).toHaveCount(1);
+        const q11cell = page.getByRole('button', { name: /^Q11 R1 team/ });
+        await q11cell.click();
+        const picker = page.getByTestId('slot-picker');
+        await expect(picker.getByText('Who should scout this robot?')).toBeVisible();
+        await expect(picker.locator('[data-status="in_match"]').first()).toBeDisabled();
+        const choice = picker.locator('[data-testid="slot-choice"]:not([disabled])').first();
+        const chosen = await choice.getAttribute('data-scouter');
+        await choice.click();
+        await expect(q11cell).toContainText(chosen!);
+        await expect(page.getByTestId('slot-locked')).toHaveCount(2);
+        await page.getByRole('button', { name: 'Undo' }).click();
+        await expect(page.getByTestId('slot-locked')).toHaveCount(1);
+        await expect(q11cell).not.toContainText(chosen!);
+        await q11cell.click();
+        await picker.locator('[data-testid="slot-choice"]:not([disabled])').first().click();
+        await expect(page.getByTestId('slot-locked')).toHaveCount(2);
+        await q11cell.click();
+        await picker.getByRole('button', { name: 'Let the app choose' }).click();
+        await expect(page.getByTestId('slot-locked')).toHaveCount(1);
+        data = await load();
 
         // 4. Taking a scout off the event (one tap) rebuilds automatically: their slots go to the others, with a note.
         const before = count(data.assignments, ids[2]);
@@ -144,6 +173,6 @@ test.describe('roles', () => {
         await expect(page.getByTestId('event-setup')).toContainText('Not created yet');
         data = await load();
         expect(data.assignments.filter(a => ids.includes(a.scouterId) && !a.locked)).toHaveLength(0);
-        expect(data.assignments.find(a => a.matchId === q12 && a.station === 'blue3')?.scouterId).toBe(ids[0]);
+        expect(data.assignments.find(a => a.matchId === q12 && a.station === 'blue3')?.scouterId).toBe(handPick);
     });
 });

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowsRightLeftIcon, ClipboardDocumentIcon, TableCellsIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline';
+import { ClipboardDocumentIcon, TableCellsIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
-import { MenuSurface, type MenuItem } from '@/app/ui/primitives/menu';
 import { Tag } from '@/app/ui/primitives/pill';
 import { SkeletonRows } from '@/app/ui/primitives/skeleton';
 import { EmptyState } from '@/app/ui/primitives/empty-state';
@@ -14,24 +13,27 @@ import { EventChip } from '@/app/ui/shell/event-chip';
 import { NoEvent } from '@/app/ui/shell/no-event';
 import { api, ApiError } from '@/app/lib/client-api';
 import { EventSetup } from './event-setup';
+import { SlotPicker } from './slot-picker';
+import { slotChoices } from '@/app/lib/assignments/slot-choices';
+import { dayKey } from '@/app/lib/assignments/generate';
 import { STATIONS, matchLabel, stationShort, teamAtStation, type Assignment, type EventSummary, type Match, type Scouter, type Station } from '@/app/lib/types';
 import { fmtTime } from '@/app/lib/format';
 
 type Data = { event: EventSummary; assignments: Assignment[]; matches: Match[]; scouters: Scouter[]; scouted: Record<number, number>; lockedMatchIds: number[] };
 
-const perScouterOf = (assignments: Assignment[], id: number) => assignments.filter(a => a.scouterId === id).length;
 
 export function AssignmentsAdmin() {
     const toast = useToast();
     const [data, setData] = useState<Data | null>(null);
     const [noEvent, setNoEvent] = useState(false);
     const [filterScouter, setFilterScouter] = useState<number | 'all'>('all');
-    const [menu, setMenu] = useState<{ anchor: DOMRect; match: Match; station: Station } | null>(null);
-    const [swapFrom, setSwapFrom] = useState<Assignment | null>(null);
+    const [pick, setPick] = useState<{ match: Match; station: Station } | null>(null);
+    const [avail, setAvail] = useState<{ daysOff: Record<number, string[]>; excluded: number[] } | null>(null);
 
     const load = useCallback(async () => {
         try {
             setData(await api<Data>('/api/admin/assignments')); setNoEvent(false);
+            api<{ daysOff: Record<number, string[]>; excluded: number[] }>('/api/admin/availability').then(a => setAvail({ daysOff: a.daysOff, excluded: a.excluded })).catch(() => {});
         }
         catch (e) { if (e instanceof ApiError && e.reason === 'no_event') setNoEvent(true); else toast({ type: 'error', message: (e as Error).message }); }
     }, [toast]);
@@ -47,13 +49,21 @@ export function AssignmentsAdmin() {
     const setSlot = async (match: Match, station: Station, scouterId: number | null, lockedSlot = true) => {
         if (!data) return;
         await api('/api/admin/assignments/set', { body: { eventId: data.event.id, matchId: match.id, station, scouterId, locked: lockedSlot } });
-        load();
+        await load();
     };
-    const swap = async (a: Assignment, b: Assignment) => {
-        await api('/api/admin/assignments/swap', { body: { aId: a.id, bId: b.id } });
-        setSwapFrom(null);
-        toast({ type: 'success', message: `Swapped ${nameOf.get(a.scouterId)} and ${nameOf.get(b.scouterId)}.` });
-        load();
+    /** Change one robot's scouter, then offer Undo (back to who had it, with the same lock state). */
+    const change = async (match: Match, station: Station, scouterId: number | null, lockedSlot: boolean) => {
+        const before = byKey.get(`${match.id}:${station}`);
+        setPick(null);
+        try {
+            await setSlot(match, station, scouterId, lockedSlot);
+            const where = `${matchLabel(match)} ${stationShort(station)}`;
+            const was = before ? nameOf.get(before.scouterId) : null;
+            const message = scouterId === null ? `${where} is now unscouted${was ? ` · ${was} is free` : ''}.`
+                : !lockedSlot ? `The app chooses ${where} again.`
+                : `${nameOf.get(scouterId)} now scouts ${where}${was && before!.scouterId !== scouterId ? ` · ${was} is free` : ''}.`;
+            toast({ type: 'success', message, action: { label: 'Undo', onClick: () => { setSlot(match, station, before?.scouterId ?? null, before?.locked ?? false).catch(e => toast({ type: 'error', message: (e as Error).message })); } } });
+        } catch (e) { toast({ type: 'error', message: (e as Error).message }); }
     };
     const copyTsv = async () => {
         if (!data) return;
@@ -63,11 +73,13 @@ export function AssignmentsAdmin() {
         toast({ type: 'success', message: 'Assignments copied as a table.' });
     };
 
-    const menuItems: MenuItem[] = menu ? [
-        ...scouts.map(s => ({ label: `${s.name} · ${perScouter.get(s.id) ?? 0}`, onSelect: () => setSlot(menu.match, menu.station, s.id) })),
-        { type: 'separator' as const },
-        { label: 'Clear', danger: true, onSelect: () => setSlot(menu.match, menu.station, null) },
-    ] : [];
+    const choices = useMemo(() => {
+        if (!data || !pick) return [];
+        return slotChoices({
+            match: pick.match, station: pick.station, scouts, assignments: data.assignments, matches: data.matches,
+            dayOf: m => dayKey(m.scheduledTime, data.event.timezone), daysOff: avail?.daysOff, excluded: new Set(avail?.excluded ?? []),
+        });
+    }, [data, pick, scouts, avail]);
 
     const visibleMatches = data?.matches ?? [];
     return (
@@ -83,7 +95,6 @@ export function AssignmentsAdmin() {
                             <EventSetup onChanged={load} />
                             <div className="flex flex-wrap items-center gap-2 pt-2">
                                 <h2 className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted">Who scouts each match</h2>
-                                {swapFrom && <Tag tone="info"><ArrowsRightLeftIcon className="w-3 h-3 mr-1" />Pick the slot to swap with {nameOf.get(swapFrom.scouterId)} · <button className="underline" onClick={() => setSwapFrom(null)}>cancel</button></Tag>}
                                 <div className="ml-auto flex items-center gap-2">
                                     <label className="text-xs text-fg-muted" htmlFor="filter-scouter">Show</label>
                                     <select id="filter-scouter" value={filterScouter} onChange={e => setFilterScouter(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="h-11 sm:h-9 rounded-lg bg-surface border border-line/12 px-2 text-sm text-fg">
@@ -116,18 +127,13 @@ export function AssignmentsAdmin() {
                                                             const a = byKey.get(`${m.id}:${s}`);
                                                             const team = teamAtStation(m, s);
                                                             const dim = filterScouter !== 'all' && a?.scouterId !== filterScouter;
-                                                            const isSwapSource = !!a && swapFrom?.id === a.id;
                                                             return (
                                                                 <td key={s} className="px-1 border-b border-line/[0.06]">
-                                                                    <button type="button" aria-label={`Assign ${matchLabel(m)} ${s} team ${team ?? ''}`}
-                                                                        onClick={e => {
-                                                                            if (swapFrom && a && a.id !== swapFrom.id) { swap(swapFrom, a); return; }
-                                                                            setMenu({ anchor: e.currentTarget.getBoundingClientRect(), match: m, station: s });
-                                                                        }}
-                                                                        onContextMenu={e => { e.preventDefault(); if (a) setSwapFrom(a); }}
+                                                                    <button type="button" aria-label={`${matchLabel(m)} ${stationShort(s)} team ${team ?? ''}: ${a ? nameOf.get(a.scouterId) ?? 'assigned' : 'nobody'}. Change who scouts it`}
+                                                                        onClick={() => setPick({ match: m, station: s })}
                                                                         className={clsx('focus-ring w-full h-10 sm:h-9 rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer',
                                                                             a ? 'bg-surface-3 hover:bg-[#283246]' : 'border border-dashed border-line/15 hover:border-brand/40 text-fg-subtle',
-                                                                            dim && 'opacity-30', isSwapSource && 'ring-2 ring-info')}>
+                                                                            dim && 'opacity-30')}>
                                                                         <span className="text-[11px] tabular-nums text-fg-subtle w-9 shrink-0">{team ?? ''}</span>
                                                                         <span className="truncate text-sm flex-1">{a ? nameOf.get(a.scouterId) ?? `#${a.scouterId}` : '—'}</span>
                                                                         {a?.locked && <LockClosedIcon data-testid="slot-locked" className="w-3 h-3 shrink-0 text-warn" aria-label="Set by hand" />}
@@ -142,19 +148,22 @@ export function AssignmentsAdmin() {
                                     </table>
                                 </div>
                             )}
-                            <p className="text-xs text-fg-subtle">Tap a cell to assign by hand: it gets a lock and automatic assignment leaves it alone. Right-click (or long-press) a cell, then tap another to swap. Played and scouted matches never change.</p>
+                            <p className="text-xs text-fg-subtle">Tap a robot to change who scouts it. Changes you make (lock icon) stay when the app rebuilds; played and scouted matches never change.</p>
                         </>
                     )}
                 </div>
             </PageBody>
-            <MenuSurface open={!!menu} onClose={() => setMenu(null)} anchor={menu?.anchor ?? null} items={menuItems} title={menu ? `${matchLabel(menu.match)} · ${stationShort(menu.station)} · ${teamAtStation(menu.match, menu.station) ?? ''}` : undefined} label="Assign scouter" width={260}>
-                {menu && byKey.get(`${menu.match.id}:${menu.station}`)?.locked && (
-                    <button type="button" role="menuitem" onClick={() => { const a = byKey.get(`${menu.match.id}:${menu.station}`)!; setSlot(menu.match, menu.station, a.scouterId, false); setMenu(null); }} className="w-full flex items-center gap-3 rounded-lg px-3 h-12 sm:h-9 text-left text-[15px] sm:text-sm text-fg hover:bg-surface-3"><LockOpenIcon className="w-4 h-4 text-fg-muted" /> Back to automatic</button>
-                )}
-                {menu && byKey.get(`${menu.match.id}:${menu.station}`) && (
-                    <button type="button" role="menuitem" onClick={() => { setSwapFrom(byKey.get(`${menu.match.id}:${menu.station}`)!); setMenu(null); }} className="w-full flex items-center gap-3 rounded-lg px-3 h-12 sm:h-9 text-left text-[15px] sm:text-sm text-fg hover:bg-surface-3"><ArrowsRightLeftIcon className="w-4 h-4 text-fg-muted" /> Swap with…</button>
-                )}
-            </MenuSurface>
+            {pick && (() => {
+                const cur = byKey.get(`${pick.match.id}:${pick.station}`);
+                return (
+                    <SlotPicker title={`${matchLabel(pick.match)} · ${stationShort(pick.station)} · team ${teamAtStation(pick.match, pick.station) ?? ''}`}
+                        current={cur ? nameOf.get(cur.scouterId) ?? null : null} lockedByHand={!!cur?.locked} choices={choices}
+                        onPick={id => change(pick.match, pick.station, id, true)}
+                        onClear={cur ? () => change(pick.match, pick.station, null, true) : null}
+                        onAuto={cur?.locked ? () => change(pick.match, pick.station, cur.scouterId, false) : null}
+                        onClose={() => setPick(null)} />
+                );
+            })()}
         </div>
     );
 }

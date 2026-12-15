@@ -72,7 +72,8 @@ export async function loginAs(page: Page, name: string, opts: LoginOpts = {}) {
         await pin.fill(QA_PIN);
         await page.getByRole('button', { name: 'Sign in' }).click();
     }
-    await expect(page).toHaveURL(/\/($|\?)/);
+    // Sign-in hashes the PIN and loads the home page: allow for a busy dev server.
+    await expect(page).toHaveURL(/\/($|\?)/, { timeout: 30_000 });
 }
 
 /*

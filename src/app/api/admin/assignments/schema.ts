@@ -11,5 +11,4 @@ export const setSchema = z.object({
     locked: z.boolean().optional(),
 });
 
-export const swapSchema = z.object({ aId: z.number().int().positive(), bId: z.number().int().positive() });
 export const updateSchema = z.object({ scouterId: z.number().int().positive() });

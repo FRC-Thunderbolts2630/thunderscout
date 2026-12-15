@@ -101,7 +101,6 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
             : <SkeletonRows rows={4} height={48} />;
     }
     const scouting = s.scouts.filter(x => isOn(x.id));
-    const loads = new Map((preview?.loads ?? []).map(l => [l.scouterId, l]));
     const pl = (preview?.loads ?? []).filter(l => isOn(l.scouterId) && l.slots > 0);
     const slotsRange = pl.length ? [Math.min(...pl.map(l => l.slots)), Math.max(...pl.map(l => l.slots))] : null;
     const avgSlots = pl.length ? Math.round(pl.reduce((a, l) => a + l.slots, 0) / pl.length) : null;
@@ -144,13 +143,11 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                                     {noDays
                                         ? <th scope="col" className="px-2 text-center">Scouts this event</th>
                                         : s.days.map(d => <th key={d} scope="col" className="px-2 text-center whitespace-nowrap">{dayLabel(d)}<div className="normal-case tracking-normal font-normal text-fg-subtle">{s.matchesPerDay[d] ?? 0} matches</div></th>)}
-                                    <th scope="col" className="px-3 text-right">{s.created ? 'Matches' : 'Preview'}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {s.scouts.map(x => {
                                     const on = isOn(x.id);
-                                    const l = loads.get(x.id);
                                     return (
                                         <tr key={x.id} data-testid="roster-row" data-scouter={x.name} className={clsx(!on && 'opacity-60')}>
                                             <td className="sticky left-0 z-10 bg-surface px-3 h-12 border-t border-line/[0.06] whitespace-nowrap">
@@ -168,9 +165,6 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                                                     </td>
                                                 );
                                             })}
-                                            <td className="px-3 border-t border-line/[0.06] text-right tabular-nums">
-                                                {on ? <span className="font-semibold">{s.created ? Object.values(s.slots[x.id] ?? {}).reduce((a, b) => a + b, 0) : l?.slots ?? '…'}</span> : <span className="text-fg-subtle">–</span>}
-                                            </td>
                                         </tr>
                                     );
                                 })}
