@@ -20,7 +20,7 @@ export type Setup = {
     slots: Record<number, Record<string, number>>; created: boolean; matchCount: number;
     lastChange: { message: string; at: string } | null;
 };
-type Load = { scouterId: number; slots: number; blocks: number; longestRun: number; distinctTeams: number; maxSameTeam: number };
+type Load = { scouterId: number; slots: number; blocks: number; longestRun: number; distinctTeams: number; maxSameTeam: number; breaks: number; avgBreak: number | null };
 type Preview = { assigned: number; matches: number; scouters: number; openSlots: number; loads: Load[]; summary: string };
 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -104,8 +104,10 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
     const loads = new Map((preview?.loads ?? []).map(l => [l.scouterId, l]));
     const pl = (preview?.loads ?? []).filter(l => isOn(l.scouterId) && l.slots > 0);
     const slotsRange = pl.length ? [Math.min(...pl.map(l => l.slots)), Math.max(...pl.map(l => l.slots))] : null;
-    const teamsRange = pl.length ? [Math.min(...pl.map(l => l.distinctTeams)), Math.max(...pl.map(l => l.distinctTeams))] : null;
-    const maxSame = pl.length ? Math.max(...pl.map(l => l.maxSameTeam)) : 0;
+    const avgSlots = pl.length ? Math.round(pl.reduce((a, l) => a + l.slots, 0) / pl.length) : null;
+    // Average break, measured on the planned schedule (every break of every scouter counts once).
+    const allBreaks = pl.reduce((a, l) => a + (l.breaks ?? 0), 0);
+    const avgBreak = allBreaks ? Math.round(pl.reduce((a, l) => a + (l.avgBreak ?? 0) * (l.breaks ?? 0), 0) / allBreaks) : null;
     const noDays = s.days.length === 0;
 
     return (
@@ -193,16 +195,14 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
                                 : scouting.length === 6 ? <>With exactly 6 scouters everyone works every match: there are no breaks.</>
                                 : <>With only <b className="text-fg">{scouting.length}</b> scouter{scouting.length === 1 ? '' : 's'}, some robots are not scouted in every match.</>}
                         </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="setup-preview">
-                            {!scouting.length ? <p className="sm:col-span-3 text-sm text-fg-muted">Nobody is scouting: tap Everyone or a scouter&apos;s days.</p>
-                                : !preview ? <p className="sm:col-span-3 text-sm text-fg-muted">Working out the rotation…</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="setup-preview">
+                            {!scouting.length ? <p className="sm:col-span-2 text-sm text-fg-muted">Nobody is scouting: tap Everyone or a scouter&apos;s days.</p>
+                                : !preview ? <p className="sm:col-span-2 text-sm text-fg-muted">Working out the rotation…</p>
                                 : <>
-                                    <Figure label="Matches per scouter" value={slotsRange ? `about ${Math.round(pl.reduce((a, l) => a + l.slots, 0) / pl.length)}` : '–'}
-                                        sub={slotsRange ? (slotsRange[0] === slotsRange[1] ? 'the same for everyone' : `between ${slotsRange[0]} and ${slotsRange[1]}, depending on their days`) : ''} />
-                                    <Figure label="Break between shifts" value={scouting.length > 6 ? `about ${Math.max(1, Math.round((block * (scouting.length - 6)) / 6))} matches` : 'none'}
-                                        sub={scouting.length > 6 ? 'longer when more scouters come' : 'add scouters to give breaks'} />
-                                    <Figure label="Robots each scouter sees" value={teamsRange ? `${teamsRange[0]}–${teamsRange[1]} teams` : '–'}
-                                        sub={maxSame ? `never more than ${maxSame}× the same robot` : ''} />
+                                    <Figure label="Matches per scouter" value={avgSlots !== null ? `${avgSlots}` : '–'} hint="average"
+                                        sub={slotsRange ? (slotsRange[1] - slotsRange[0] <= 1 ? (slotsRange[0] === slotsRange[1] ? 'the same for everyone' : `everyone gets ${slotsRange[0]} or ${slotsRange[1]}`) : `${slotsRange[0]} to ${slotsRange[1]}: fewer for scouters who come on fewer days`) : ''} />
+                                    <Figure label="Break between shifts" value={avgBreak !== null ? `${avgBreak} match${avgBreak === 1 ? '' : 'es'}` : 'none'} hint={avgBreak !== null ? 'average' : undefined}
+                                        sub={avgBreak !== null ? 'longer when more scouters come' : 'add scouters to give breaks'} />
                                 </>}
                         </div>
                         {preview && preview.openSlots > 0 && <p className="text-sm text-warn">{preview.openSlots} robot slots stay unscouted: add scouters or days for full coverage.</p>}
@@ -220,11 +220,11 @@ export function EventSetup({ onChanged }: { onChanged: () => void }) {
     );
 }
 
-function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Figure({ label, value, sub, hint }: { label: string; value: string; sub: string; hint?: string }) {
     return (
         <div className="rounded-lg bg-surface-2 px-3 py-2.5">
             <div className="text-[11px] uppercase tracking-wider font-semibold text-fg-muted">{label}</div>
-            <div className="font-display text-xl font-bold tabular-nums">{value}</div>
+            <div className="font-display text-xl font-bold tabular-nums">{value}{hint && <span className="ml-1.5 font-sans text-xs font-normal text-fg-subtle">{hint}</span>}</div>
             {sub && <div className="text-xs text-fg-subtle">{sub}</div>}
         </div>
     );

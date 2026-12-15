@@ -38,7 +38,11 @@ export type FairOptions = {
 };
 
 export type GeneratedAssignment = { matchId: number; station: Station; scouterId: number; block: number };
-export type ScouterLoad = { scouterId: number; slots: number; blocks: number; longestRun: number; distinctTeams: number; maxSameTeam: number };
+export type ScouterLoad = {
+    scouterId: number; slots: number; blocks: number; longestRun: number; distinctTeams: number; maxSameTeam: number;
+    /** Breaks between this scouter's shifts (same day) and their average length in matches. */
+    breaks: number; avgBreak: number | null;
+};
 export type FairResult = { assignments: GeneratedAssignment[]; loads: ScouterLoad[]; blocks: number; openSlots: number };
 
 const timeMs = (m: Match) => { const t = m.predictedTime ?? m.scheduledTime; return t ? new Date(t).getTime() : null; };
@@ -180,9 +184,75 @@ export function fairAssign(matches: Match[], opts: FairOptions): FairResult {
         }
     });
 
+    // ---- equal share: shifts come in whole blocks, so loads can differ by a block or more. Move single
+    // matches from the busiest scouter (relative to the matches they can attend) to the least busy one,
+    // preferring a match right next to the receiver's own shift (their break shrinks a little instead of
+    // being cut in two) and at the edge of the giver's shift, until nobody can get closer.
+    const posOf = new Map(schedule.map((m, i) => [m.id, i]));
+    const matchById = new Map(schedule.map(m => [m.id, m]));
+    const inMatch = new Map<number, Set<number>>();
+    for (const m of schedule) inMatch.set(m.id, new Set(STATIONS.map(st => locked.get(`${m.id}:${st}`)).filter((x): x is number => x !== undefined)));
+    for (const a of assignments) inMatch.get(a.matchId)?.add(a.scouterId);
+    const eligible = matches.filter(m => !m.isStale && (opts.includePlayoffs || m.compLevel === 'qm'));
+    const capacity = new Map(opts.scouterIds.map(id => [id, eligible.filter(m => available(id, m)).length]));
+    const share = (id: number, extra = 0) => ((load.get(id) ?? 0) + extra) / Math.max(1, capacity.get(id) ?? 0);
+    const worksAt = (id: number, pos: number) => pos >= 0 && pos < schedule.length && !!inMatch.get(schedule[pos].id)?.has(id);
+    for (let iter = 0; iter < 5000; iter++) {
+        const pool = opts.scouterIds.filter(id => (capacity.get(id) ?? 0) > 0);
+        if (pool.length < 2) break;
+        const byShare = [...pool].sort((x, y) => share(y) - share(x));
+        let moved = false;
+        for (const heavy of byShare) {
+            for (const light of [...byShare].reverse()) {
+                if (light === heavy) continue;
+                if (share(heavy, -1) < share(light, 1) - 1e-9) break;   // moving would just swap who is busier
+                let best: GeneratedAssignment | null = null, bestScore = Infinity;
+                for (const a of assignments) {
+                    if (a.scouterId !== heavy) continue;
+                    const m = matchById.get(a.matchId)!;
+                    if (!available(light, m) || inMatch.get(m.id)!.has(light)) continue;
+                    const pos = posOf.get(m.id)!;
+                    const team = teamAtStation(m, a.station);
+                    const score = (worksAt(light, pos - 1) || worksAt(light, pos + 1) ? 0 : 10)
+                        - (!worksAt(heavy, pos - 1) || !worksAt(heavy, pos + 1) ? 3 : 0)
+                        + (team !== undefined ? (seen.get(light)?.get(team) ?? 0) * 8 : 0);
+                    if (score < bestScore) { bestScore = score; best = a; }
+                }
+                if (!best) continue;
+                const m = matchById.get(best.matchId)!;
+                const team = teamAtStation(m, best.station);
+                inMatch.get(m.id)!.delete(heavy); inMatch.get(m.id)!.add(light);
+                load.set(heavy, (load.get(heavy) ?? 0) - 1); load.set(light, (load.get(light) ?? 0) + 1);
+                if (team !== undefined) { const h = seen.get(heavy); if (h) h.set(team, Math.max(0, (h.get(team) ?? 1) - 1)); see(light, team); }
+                best.scouterId = light;
+                moved = true; break;
+            }
+            if (moved) break;
+        }
+        if (!moved) break;
+    }
+
+    // ---- breaks: matches between two of a scouter's shifts on the same day
+    const breakStats = new Map<number, number[]>();
+    for (const id of opts.scouterIds) {
+        const positions = schedule.map((m, i) => (inMatch.get(m.id)!.has(id) ? i : -1)).filter(i => i >= 0);
+        const gaps: number[] = [];
+        for (let k = 1; k < positions.length; k++) {
+            const a = schedule[positions[k - 1]], b = schedule[positions[k]];
+            const gap = positions[k] - positions[k - 1] - 1;
+            if (gap > 0 && (!opts.dayOf || opts.dayOf(a) === opts.dayOf(b))) gaps.push(gap);
+        }
+        breakStats.set(id, gaps);
+    }
+
     const loads = opts.scouterIds.map(id => {
-        const teams = [...(seen.get(id)?.values() ?? [])];
-        return { scouterId: id, slots: (load.get(id) ?? 0) - (opts.priorLoad?.get(id) ?? 0), blocks: blocksWorked.get(id) ?? 0, longestRun: longest.get(id) ?? 0, distinctTeams: teams.length, maxSameTeam: teams.length ? Math.max(...teams) : 0 };
+        const teams = [...(seen.get(id)?.values() ?? [])].filter(n => n > 0);
+        const gaps = breakStats.get(id) ?? [];
+        return {
+            scouterId: id, slots: (load.get(id) ?? 0) - (opts.priorLoad?.get(id) ?? 0), blocks: blocksWorked.get(id) ?? 0, longestRun: longest.get(id) ?? 0,
+            distinctTeams: teams.length, maxSameTeam: teams.length ? Math.max(...teams) : 0,
+            breaks: gaps.length, avgBreak: gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : null,
+        };
     });
     return { assignments, loads, blocks: blocks.length, openSlots };
 }
