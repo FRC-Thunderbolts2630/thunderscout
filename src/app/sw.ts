@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { defaultCache } from '@serwist/next/worker';
+import { flushOutbox, rememberedSession, PERIODIC_SYNC_TAG, SYNC_TAG } from '@/app/lib/offline/flush';
 import { Serwist, NetworkFirst, NetworkOnly, StaleWhileRevalidate, ExpirationPlugin, type PrecacheEntry, type SerwistGlobalConfig } from 'serwist';
 
 declare global {
@@ -16,9 +17,11 @@ declare const self: ServiceWorkerGlobalScope;
  *    without the query string, opens every slot and team offline (warmed by lib/offline/warm-cache.ts),
  *  - page navigations try the network briefly, then fall back to the cached page or /offline.html,
  *  - the event bundle (schedule + assignments) is served stale-while-revalidate,
- *  - every other API call is network-only (the outbox in IndexedDB handles submissions).
+ *  - every other API call is network-only (the outbox in IndexedDB handles submissions),
+ *  - Background Sync: when the network returns the browser wakes this worker and it sends the outbox,
+ *    even with the app closed (Android Chrome; iOS Safari has no such event and sends when the app opens).
  */
-/** Keep in step with SLOT_PATH / PIT_TEAM_PATH in lib/routes.ts (the worker does not import app code). */
+/** Keep in step with SLOT_PATH / PIT_TEAM_PATH in lib/routes.ts (the worker imports only the upload core, lib/offline/flush.ts). */
 const SHELL_PAGES = new Set(['/scout/slot', '/pit/team']);
 
 const serwist = new Serwist({
@@ -60,3 +63,25 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+/**
+ * Send the outbox with no page open. The same core as the page (and the same Web Lock, so the two never
+ * upload together). Rejecting tells the browser to fire the sync again later.
+ */
+async function backgroundFlush(): Promise<void> {
+    // Woken with no network after all: leave the queue alone and let the browser call again.
+    if (self.navigator.onLine === false) throw new Error('Still offline');
+    const outcome = await flushOutbox(await rememberedSession());
+    if (outcome.retry) throw new Error(outcome.error ?? 'Reports are still waiting');
+}
+
+type TaggedEvent = ExtendableEvent & { tag: string };
+self.addEventListener('sync' as keyof ServiceWorkerGlobalScopeEventMap, event => {
+    const e = event as TaggedEvent;
+    if (e.tag === SYNC_TAG) e.waitUntil(backgroundFlush());
+});
+self.addEventListener('periodicsync' as keyof ServiceWorkerGlobalScopeEventMap, event => {
+    const e = event as TaggedEvent;
+    // Periodic wake-ups have no retry: a failure simply waits for the next one.
+    if (e.tag === PERIODIC_SYNC_TAG) e.waitUntil(backgroundFlush().catch(() => undefined));
+});

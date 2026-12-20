@@ -91,7 +91,7 @@ export function ScouterHome() {
                                 <Button variant="outline" className="w-full" onClick={() => setQr(mine.map(r => r.id))}><QrCodeIcon className="w-5 h-5" /> Show QR for a lead</Button>
                             </div>
                         )}
-                        <OfflineReadyLine ready={offline.ready} worker={offline.worker} iosTab={offline.iosTab} persisted={offline.persisted} online={online} />
+                        <OfflineReadyLine ready={offline.ready} worker={offline.worker} iosTab={offline.iosTab} persisted={offline.persisted} lowSpace={offline.lowSpace} online={online} />
                         {bundle && <p className="text-xs text-fg-subtle px-1" data-testid="schedule-age">Schedule {fromCache ? 'saved on this device · ' : ''}updated {fmtRelative(bundle.fetchedAt)}</p>}
                     </aside>
                 </div>
@@ -102,7 +102,7 @@ export function ScouterHome() {
 }
 
 /** "Ready offline" check a lead can glance at before scouters walk into a stadium with no signal. */
-function OfflineReadyLine({ ready, worker, iosTab, persisted, online }: { ready: boolean; worker: boolean; iosTab: boolean; persisted: boolean | null; online: boolean }) {
+function OfflineReadyLine({ ready, worker, iosTab, persisted, lowSpace, online }: { ready: boolean; worker: boolean; iosTab: boolean; persisted: boolean | null; lowSpace: boolean; online: boolean }) {
     // The service worker is off in dev builds: nothing to report there.
     if (process.env.NODE_ENV !== 'production' && !worker) return null;
     return (
@@ -112,6 +112,8 @@ function OfflineReadyLine({ ready, worker, iosTab, persisted, online }: { ready:
                 {ready ? 'Ready to scout offline' : online ? 'Getting ready for offline… keep the app open a moment' : 'Not ready for offline: open the app once with signal'}
             </p>
             {iosTab && !persisted && <p className="text-xs text-fg-subtle">On iPhone, tap Share → Add to Home Screen so saved reports are never cleared.</p>}
+            {!iosTab && persisted === false && <p className="text-xs text-fg-subtle" data-testid="storage-not-kept">This browser may clear saved reports if the phone runs out of space. Install the app (browser menu → Add to Home screen) to keep them safe.</p>}
+            {lowSpace && <p className="text-xs text-warn flex items-center gap-1.5" role="alert"><ExclamationTriangleIcon className="w-4 h-4 shrink-0" aria-hidden="true" /> This phone is almost out of storage. Free some space so reports can be saved.</p>}
         </div>
     );
 }

@@ -57,8 +57,13 @@ Never set `QA_MODE` in production (it enables a test-only endpoint). There is no
 
 ## 5. Stadium with no signal (signal only outside)
 Scouting works with no connection: forms, saving, the schedule and QR handoff all run on the phone.
-Reports upload by themselves the next time the phone has signal (open the app outside), or a lead
-collects them by QR code.
+Reports upload by themselves the next time the phone has signal, or a lead collects them by QR code
+or backup file.
+
+- **Android (Chrome):** the report goes out when the signal returns even with the app closed
+  (Background Sync in the service worker).
+- **iPhone:** Safari has no background upload. The report goes out the moment the app is opened with
+  signal; the Home Screen icon shows a badge with the unsent count where the phone allows it.
 
 **Before going in (every scouter, with signal):**
 1. Sign in, open Home, wait for **"Ready to scout offline"** under the side cards. That means the app
@@ -73,8 +78,20 @@ collects them by QR code.
   lead's phone and upload when it has signal, credited to the scouter. The lead's screen then shows a
   **confirmation code**; the scouter taps "Scan lead's confirmation" and the report shows **"Lead has it"**.
 - The scouter's own copy still uploads later; the server keeps one report (the second is a duplicate).
+- Many reports and no signal: Uploads → ⋯ → **Save backup file**, send the file to a lead (AirDrop,
+  Nearby Share, cable); the lead opens Manage → Scan QR → **Import a backup file**.
+- Pit photos never travel by QR or file. They stay on the scouter's phone and upload on their own after
+  the report is on the server ("1 photo waiting" on Uploads); photos are only ever added to a team's report.
+- Opening a match that was already submitted shows the submitted answers; Submit sends a correction.
+- "Could not save on this phone" (storage full): keep the page open, free space and tap Try again, or
+  let a lead scan the QR code on that sheet.
 
-**Outside:** open the app; badges turn green ("Synced to the team"). Anything red on Uploads needs a look.
+**Outside:** open the app; badges turn green ("Synced to the team") and a message says how many saved
+reports were sent. Server hiccups retry by themselves; anything red on Uploads needs a look. A banner
+"your sign-in ran out" means the reports are safe but wait for a sign-in.
+
+**Database:** this version needs migration `20261220000000_pit_photo_append.sql` (`pnpm db:push`)
+before the app is deployed; without it pit photos stay "waiting" on the phones.
 
 **No deploys on competition days.** A new version replaces the cached app files the next time a phone
 has signal; deploy before the event and have everyone open the app once with signal afterwards.

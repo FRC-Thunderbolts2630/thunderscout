@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CloudArrowUpIcon } from '@heroicons/react/24/outline';
+import { ArrowUpTrayIcon, CloudArrowUpIcon } from '@heroicons/react/24/outline';
 import { PageHeader, PageBody } from '@/app/ui/primitives/page-header';
 import { Card, CardLabel } from '@/app/ui/primitives/card';
 import { Button } from '@/app/ui/primitives/button';
@@ -12,12 +12,15 @@ import { SyncBadge } from '@/app/ui/shell/sync-badge';
 import { QrScanner } from '@/app/ui/scout/qr-scanner';
 import { QrCodes } from '@/app/ui/scout/qr-codes';
 import { ChunkCollector, encodeAck, parseChunk, parseAck } from '@/app/lib/qr/payload';
+import { parseBackup } from '@/app/lib/qr/backup-file';
 import { db } from '@/app/lib/offline/db';
 import { enqueue } from '@/app/lib/offline/outbox';
 import { useSync } from '@/app/lib/offline/use-sync';
 import type { ReportInput } from '@/app/lib/types';
 
 /** "QR · Dana · QM14 · red2 · 1690" */
+const MAX_ACK_IDS = 40;
+
 export const qrLabel = (r: ReportInput) =>
     ['QR', r.scouter?.name ?? 'unknown scouter', r.kind === 'match' ? `${r.matchKey.split('_').pop()?.toUpperCase()} · ${r.station} · ${r.teamNumber}` : `Pit · ${r.teamNumber}`].join(' · ');
 
@@ -59,15 +62,31 @@ export function ScanAdmin() {
         let reports: ReportInput[];
         try { reports = await collector.current.decode(chunk.setId, chunk.total); }
         catch { setHint('Could not read that code set; ask the scouter to show it again.'); setProgress(null); return; }
+        await receive(reports);
+    };
+
+    /** Keep relayed reports in this phone's outbox, credited to their authors, and upload when possible. */
+    const receive = async (reports: ReportInput[]) => {
         for (const r of reports) {
             const relayed = { ...r, source: 'qr' } as ReportInput;
             await enqueue(relayed, qrLabel(relayed), r.scouter ?? null);
         }
-        setAckIds(reports.map(r => r.id));
+        // The confirmation is one QR code: with a big import it would not fit, and the file is proof enough.
+        setAckIds(reports.length <= MAX_ACK_IDS ? reports.map(r => r.id) : null);
         setProgress(null);
         try { navigator.vibrate?.(30); } catch { /* ignore */ }
         toast({ type: 'success', message: `${reports.length} report${reports.length === 1 ? '' : 's'} received${online ? '' : ': they upload when this phone has signal'}.` });
         void syncNow();
+    };
+
+    /** A scouter's backup file (Uploads → Save backup file), sent over AirDrop, Nearby Share or a cable. */
+    const importFile = async (file: File | undefined) => {
+        if (!file) return;
+        const reports = parseBackup(await file.text().catch(() => ''));
+        if (!reports) { setHint('That file is not a ThunderScout backup. Ask the scouter for the file from Uploads → Save backup file.'); return; }
+        setHint(null);
+        try { await receive(reports); }
+        catch { setHint('Could not store the reports from that file on this phone.'); }
     };
 
     const unsent = ordered.filter(r => r.status !== 'synced').length;
@@ -81,6 +100,10 @@ export function ScanAdmin() {
                         overlay={progress && <Pill tone="info">Code {progress.have} of {progress.total}</Pill>} pastePlaceholder="TS|abc123|1/1|…" />
                     {progress && <p className="text-sm text-fg-muted" role="status" data-testid="scan-progress">Code {progress.have} of {progress.total} scanned. Keep pointing at the scouter&apos;s screen.</p>}
                     {hint && <p role="alert" className="text-sm text-warn">{hint}</p>}
+                    <label className="focus-within:ring-2 ring-brand/70 flex items-center justify-center gap-2 h-11 rounded-xl border border-line/[0.12] bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-2">
+                        <ArrowUpTrayIcon className="w-5 h-5" aria-hidden="true" /> Import a backup file
+                        <input type="file" accept=".json,application/json" className="sr-only" data-testid="import-backup" onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
+                    </label>
 
                     {ackChunks && (
                         <Card className="p-4 space-y-2" data-testid="ack-card">

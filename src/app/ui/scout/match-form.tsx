@@ -26,6 +26,7 @@ import { syncNow } from '@/app/lib/offline/sync-engine';
 import { matchDraftId } from '@/app/lib/offline/use-outbox';
 import { STATIONS, matchLabel, stationLabel, teamAtStation, type Match, type MatchReportInput, type Station } from '@/app/lib/types';
 import { Submitted } from '@/app/ui/scout/submitted-view';
+import { SaveFailedDialog } from '@/app/ui/scout/save-failed';
 import { slotHref } from '@/app/lib/routes';
 
 type Step = Stage | 'review';
@@ -55,35 +56,70 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
     const [undo, setUndo] = useState<UndoEntry[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [submittedId, setSubmittedId] = useState<string | null>(null);
+    /** Answers came from a report this scouter already submitted for the slot: Submit sends an edit. */
+    const [editing, setEditing] = useState(false);
+    const [saveFailed, setSaveFailed] = useState<MatchReportInput | null>(null);
     const [switchMenu, setSwitchMenu] = useState<DOMRect | null>(null);
     const openedAt = useRef(Date.now());
     const timer = useMatchTimer(startedAt, game?.matchSeconds ?? { auto: 20, teleop: 140 });
 
-    // Load the draft (or defaults) once the game is known.
+    const scouterId = session?.scouterId;
+    /** The submitted answers as loaded for editing, untouched; and the time already spent on that report. */
+    const pristine = useRef<Record<string, unknown> | null>(null);
+    const earlierSeconds = useRef(0);
+    /** The report this scouter already submitted for this slot on this phone, if any (never someone else's, never a QR relay). */
+    const myReport = useCallback(async () => {
+        if (!event) return undefined;
+        return db().outbox.where('eventId').equals(event.id).and(r => {
+            const m = r.report as MatchReportInput;
+            return r.kind === 'match' && m.matchKey === matchKey && m.station === station && m.source !== 'qr' && (r.scouterId === undefined || r.scouterId === scouterId);
+        }).first();
+    }, [event, matchKey, station, scouterId]);
+
+    // Load the draft, else the report already submitted for this slot, else defaults, once the game is known.
     useEffect(() => {
         if (!game || !draftId || answers) return;
         let cancelled = false;
         (async () => {
-            const d = await db().drafts.get(draftId);
+            const d = await db().drafts.get(draftId).catch(() => undefined);
+            const mine = d ? undefined : await myReport().catch(() => undefined);
             if (cancelled) return;
             if (d) {
                 setAnswers(d.answers); setStartedAt(d.startedAt); if (d.stage) { setStep(d.stage as Step); setVisited(new Set(STEPS.slice(0, STEPS.indexOf(d.stage as Step) + 1))); }
                 setTouched(new Set(Object.keys(d.answers).filter(k => d.answers[k] !== (game.defaultAnswers as Record<string, unknown>)[k])));
                 toast({ type: 'info', message: 'Restored your draft.' });
+            } else if (mine) {
+                // Opening a slot that was already submitted must not start from zero: Submit would replace the report with blanks.
+                const report = mine.report as MatchReportInput;
+                const loaded = { ...game.defaultAnswers, ...report.data };
+                pristine.current = loaded; earlierSeconds.current = report.timing?.activeSeconds ?? 0;
+                setAnswers(loaded); setStartedAt(report.timing?.startedAt);
+                setTouched(new Set([...game.requiredAnswers, ...Object.keys(report.data)]));
+                setVisited(new Set(STEPS)); setEditing(true);
             } else setAnswers({ ...game.defaultAnswers });
         })();
         return () => { cancelled = true; };
-    }, [game, draftId, answers, toast]);
+    }, [game, draftId, answers, toast, myReport]);
 
-    // Autosave the draft.
+    // Autosave the draft (the slot names it, so it is kept even before the team number is known). A report
+    // opened for editing only becomes a draft once something changes.
+    const latestDraft = useRef<Draft | null>(null);
     useEffect(() => {
-        if (!answers || !draftId || !event || !team) return;
-        const t = setTimeout(() => {
-            const d: Draft = { id: draftId, kind: 'match', eventId: event.id, matchKey, station, teamNumber: team, answers, stage: step, startedAt, updatedAt: new Date().toISOString() };
-            db().drafts.put(d).catch(() => {});
-        }, 300);
+        if (!answers || !draftId || !event || answers === pristine.current) return;
+        const d: Draft = { id: draftId, kind: 'match', eventId: event.id, matchKey, station, teamNumber: team ?? 0, answers, stage: step, startedAt, updatedAt: new Date().toISOString() };
+        latestDraft.current = d;
+        const t = setTimeout(() => { if (latestDraft.current === d) db().drafts.put(d).catch(() => {}); }, 300);
         return () => clearTimeout(t);
     }, [answers, draftId, event, team, matchKey, station, step, startedAt]);
+
+    // A phone may kill the tab in the background without warning: write the latest taps the moment the app is left.
+    useEffect(() => {
+        const flush = () => { const d = latestDraft.current; if (d) db().drafts.put(d).catch(() => {}); };
+        const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+        document.addEventListener('visibilitychange', onHide);
+        window.addEventListener('pagehide', flush);
+        return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flush); };
+    }, []);
 
     const answersRef = useRef<Record<string, unknown> | null>(null);
     answersRef.current = answers;
@@ -138,23 +174,36 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
     const requiredLabel = (id: string) => game?.matchForm.sections.flatMap(s => s.elements).find(e => e.id === id)?.label ?? id;
 
     const submit = async () => {
-        if (!game || !answers || !event || !team || !session) return;
+        if (!game || !answers || !event || !team) return;
+        if (!session) { toast({ type: 'error', message: 'Sign in to submit. Your answers are kept as a draft on this phone.' }); return; }
         const parsed = game.answersSchema.safeParse(answers);
         if (!parsed.success) { toast({ type: 'error', message: `Check the form: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` }); return; }
         setSubmitting(true);
         const derived = game.computeDerived(parsed.data);
-        const activeSeconds = Math.round((Date.now() - openedAt.current) / 1000);
+        const activeSeconds = earlierSeconds.current + Math.round((Date.now() - openedAt.current) / 1000);
         const flags = game.softFlags(parsed.data, derived, { activeSeconds });
-        const existing = await db().outbox.where('eventId').equals(event.id).and(r => r.kind === 'match' && (r.report as MatchReportInput).matchKey === matchKey && (r.report as MatchReportInput).station === station).first();
-        const id = existing?.id ?? crypto.randomUUID();
+        // Same report id as this scouter's earlier submit for the slot (an edit); another scouter on a shared
+        // phone gets their own id, so nobody's report is overwritten.
+        const existing = await myReport().catch(() => undefined);
+        const id = saveFailed?.id ?? existing?.id ?? crypto.randomUUID();
         const now = new Date().toISOString();
         const report: MatchReportInput = {
             id, kind: 'match', eventId: event.id, eventKey: event.key, matchKey, teamNumber: team, station, gameYear: game.year, formVersion: game.formVersion,
             data: parsed.data as Record<string, unknown>, flags, timing: { startedAt, activeSeconds }, clientCreatedAt: existing?.report.clientCreatedAt ?? now, clientSubmittedAt: now,
         };
-        await enqueue(report, `${match ? matchLabel(match) : matchKey} · ${stationLabel(station)} · ${team}`, { id: session.scouterId, name: session.name });
-        if (draftId) await db().drafts.delete(draftId);
-        syncNow();
+        try {
+            await enqueue(report, `${match ? matchLabel(match) : matchKey} · ${stationLabel(station)} · ${team}`, { id: session.scouterId, name: session.name });
+            // Believe it only when it reads back: the draft is deleted next.
+            if ((await db().outbox.get(id))?.report.clientSubmittedAt !== now) throw new Error('not stored');
+        } catch {
+            // The draft stays; the report can still leave the phone as a QR code.
+            setSubmitting(false); setSaveFailed(report);
+            return;
+        }
+        setSaveFailed(null);
+        latestDraft.current = null;
+        if (draftId) await db().drafts.delete(draftId).catch(() => {});
+        void syncNow();
         // Rendered in place (no navigation) so it works with no connection; the URL still deep-links.
         window.history.replaceState(null, '', `/scout/submitted?report=${id}`);
         setSubmittedId(id);
@@ -190,12 +239,12 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
             <PageHeader
                 title={title}
                 back={{ href: '/', label: 'Home' }}
-                status={noShow ? <Tag tone="danger">No-show</Tag> : undefined}
+                status={noShow ? <Tag tone="danger">No-show</Tag> : editing ? <Tag tone="info">Editing</Tag> : undefined}
                 menuItems={[
                     { label: 'Switch robot…', icon: ArrowsRightLeftIcon, onSelect: () => setSwitchMenu(new DOMRect(window.innerWidth - 260, 60, 1, 1)) },
                     { label: noShow ? 'Not a no-show' : 'Robot did not show', icon: XCircleIcon, onSelect: noShow ? clearNoShow : markNoShow, danger: !noShow },
                     { type: 'separator' },
-                    { label: 'Reset form', icon: ArrowPathIcon, danger: true, onSelect: async () => { if (await confirm({ title: 'Reset this report?', message: 'All counts and answers go back to zero.', confirmLabel: 'Reset', danger: true })) { setAnswers({ ...game.defaultAnswers }); setTouched(new Set()); setUndo([]); setStartedAt(undefined); go('pregame'); } } },
+                    { label: 'Reset form', icon: ArrowPathIcon, danger: true, onSelect: async () => { if (await confirm({ title: 'Reset this report?', message: 'All counts and answers go back to zero.', confirmLabel: 'Reset', danger: true })) { setAnswers({ ...game.defaultAnswers }); setTouched(new Set()); setUndo([]); setStartedAt(undefined); setEditing(false); go('pregame'); } } },
                 ]}
             >
                 <StageStepper stages={stagesForStepper} current={step} visited={visited} onJump={s => go(s as Step)} timer={timerPill} />
@@ -206,6 +255,11 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
             <form data-testid="match-form" data-stage={step} data-match={matchKey} data-station={station} onSubmit={e => e.preventDefault()}
                 className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3">
                 <div className="max-w-3xl mx-auto space-y-3 animate-fade-in" key={step}>
+                    {editing && (
+                        <div role="status" data-testid="editing-submitted" className="rounded-xl border border-info/30 bg-info/[0.07] px-4 py-3 text-sm">
+                            You already submitted this match. These are your answers: change what is wrong and submit again.
+                        </div>
+                    )}
                     {step === 'pregame' && (
                         <>
                             <div className="rounded-2xl border border-line/[0.08] bg-surface p-4 text-center">
@@ -249,8 +303,11 @@ export function MatchForm({ matchKey, station }: { matchKey: string; station: St
                 onBack={step !== 'pregame' ? prevStep : undefined}
                 next={isLast
                     ? { label: 'Submit report', onClick: submit, disabled: missing.length > 0 || submitting, loading: submitting, icon: <PaperAirplaneIcon className="w-5 h-5" /> }
-                    : { label: step === 'pregame' ? 'Start without timer' : `Next: ${STEPS[STEPS.indexOf(step) + 1] === 'review' ? 'Review' : STAGE_LABELS[STEPS[STEPS.indexOf(step) + 1] as Stage]}`, onClick: nextStep, variant: step === 'pregame' ? 'secondary' : 'primary' }}
+                    : { label: step === 'pregame' ? (editing ? 'Next: Auto' : 'Start without timer') : `Next: ${STEPS[STEPS.indexOf(step) + 1] === 'review' ? 'Review' : STAGE_LABELS[STEPS[STEPS.indexOf(step) + 1] as Stage]}`, onClick: nextStep, variant: step === 'pregame' ? 'secondary' : 'primary' }}
             />
+            {saveFailed && session && (
+                <SaveFailedDialog report={saveFailed} author={{ id: session.scouterId, name: session.name }} retrying={submitting} onRetry={submit} onClose={() => setSaveFailed(null)} />
+            )}
         </div>
     );
 }

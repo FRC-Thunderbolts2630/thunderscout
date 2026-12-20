@@ -45,4 +45,4 @@ export const batchSchema = z.object({
     reports: z.array(z.unknown()).min(1).max(25),
 });
 
-export type BatchResult = { id: string; status: 'ok' | 'duplicate' | 'rejected'; reason?: string; flags?: string[]; serverStatus?: string };
+export type BatchResult = { id: string; status: 'ok' | 'duplicate' | 'rejected'; reason?: string; /** The server failed, not the report: the phone keeps it queued and sends it again. */ retryable?: boolean; flags?: string[]; serverStatus?: string };

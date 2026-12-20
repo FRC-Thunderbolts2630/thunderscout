@@ -100,6 +100,7 @@ export const rowToPitReport = (r: Record<string, any>): PitReport => ({
     photos: r.photos ?? [],
     version: r.version ?? 1,
     updatedAt: r.updated_at,
+    clientSubmittedAt: r.client_submitted_at ?? null,
 });
 
 /** Throw on a Supabase error so route handlers can use one try/catch. */

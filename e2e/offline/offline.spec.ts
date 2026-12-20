@@ -11,6 +11,7 @@ import { seedEvent, type SeededEvent } from '../seed';
 let event: SeededEvent;
 test.beforeEach(async ({ request }) => { event = await seedEvent(request, { label: 'offline' }); });
 
+/** Uploads are blocked on the context, not the page: the service worker uploads too (Background Sync). */
 const BATCH = '**/api/reports/batch';
 
 /** Wait until the service worker controls the page and the scouting pages are stored for offline use. */
@@ -114,27 +115,28 @@ test.describe('no signal in the stadium (production build + service worker)', ()
         await online(context);
     });
 
-    test('an upload cut off mid-way (tab killed) is retried after the app opens again', async ({ page }) => {
+    test('an upload cut off mid-way (tab killed) is retried after the app opens again', async ({ page, context }) => {
         await readyScouter(page);
-        await page.route(BATCH, r => r.abort('internetdisconnected'));
+        await context.route(BATCH, r => r.abort('internetdisconnected'));
         await page.goto(slotUrl(4, 'red2'));
         const id = await submitNoShow(page);
         await setRowStatus(page, id, 'uploading');
-        await page.unroute(BATCH);
+        await context.unroute(BATCH);
         await page.goto('/uploads');
         await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
     });
 
-    test('one bar of signal: a request that never answers times out instead of blocking sync', async ({ page }) => {
+    test('one bar of signal: a request that never answers times out instead of blocking sync', async ({ page, context }) => {
         await readyScouter(page);
-        await page.route(BATCH, () => { /* never answer */ });
+        await context.route(BATCH, () => { /* never answer */ });
         await page.goto(slotUrl(3, 'red3'));
         const id = await submitNoShow(page);
         await page.goto('/uploads');
         const row = page.locator(`[data-report="${id}"]`);
         await expect(row).toContainText('No answer from the server', { timeout: 40_000 });
-        await expect(row).toHaveAttribute('data-status', 'pending');
-        await page.unroute(BATCH);
+        // Still on the phone: waiting, or being tried again (the service worker retries right after the page).
+        await expect(row).toHaveAttribute('data-status', /pending|uploading/);
+        await context.unroute(BATCH);
         await page.reload();
         await expect(row).toHaveAttribute('data-status', 'synced', { timeout: 40_000 });
     });
@@ -142,7 +144,7 @@ test.describe('no signal in the stadium (production build + service worker)', ()
     test('lead scanner opens with no signal and keeps scanned reports until there is signal', async ({ page, context, browser }) => {
         // Scouter makes a report and its QR text (uploads blocked so it stays on the phone).
         await readyScouter(page);
-        await page.route(BATCH, r => r.abort('internetdisconnected'));
+        await context.route(BATCH, r => r.abort('internetdisconnected'));
         await page.goto(slotUrl(2, 'blue3'));
         const id = await submitNoShow(page);
         await page.goto('/uploads');
@@ -166,6 +168,145 @@ test.describe('no signal in the stadium (production build + service worker)', ()
         await expect(lead.getByTestId('received-item')).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
         await leadCtx.close();
         await context.setOffline(false);
+    });
+
+    test('a match already submitted opens with its answers; submitting again sends one edited report @phone', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(1, 'red2'));
+        const id = await submitNoShow(page);
+
+        // Opening the slot again must not start from zero (a blank submit would replace the report).
+        await page.goto(slotUrl(1, 'red2'));
+        await expect(page.getByTestId('editing-submitted')).toBeVisible();
+        // A no-show skips the scoring stages: pregame -> after the match -> review.
+        await page.getByRole('button', { name: 'Next: Auto' }).click();
+        await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'post');
+        await page.getByRole('button', { name: 'Next: Review' }).click();
+        await page.getByRole('button', { name: 'Submit report' }).click();
+        await expect(page).toHaveURL(new RegExp(`/scout/submitted\\?report=${id}`));
+
+        await online(context);
+        await page.goto('/uploads');
+        await expect(page.getByTestId('outbox-item')).toHaveCount(1);
+        await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
+    });
+
+    test('a match left half-way comes back with its taps when the slot is opened again', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(2, 'red2'));
+        await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'pregame');
+        await page.getByRole('button', { name: 'Robot did not show' }).last().click();
+        await page.getByRole('button', { name: 'No-show' }).click();
+        // Leaving the app writes the draft at once (a phone may kill the tab in the background).
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+        await page.waitForFunction(async () => {
+            const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('thunderscout'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+            try { return await new Promise<boolean>(res => { const q = db.transaction('drafts').objectStore('drafts').count(); q.onsuccess = () => res(q.result > 0); q.onerror = () => res(false); }); }
+            finally { db.close(); }
+        });
+        await page.goto(slotUrl(2, 'red2'));
+        await expect(page.getByText('No-show').first()).toBeVisible();
+        await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'review');
+        await online(context);
+    });
+
+    test('the phone refuses to store the report: the scouter is told, gets a QR code, and can try again', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(3, 'red1'));
+        await expect(page.getByTestId('match-form')).toHaveAttribute('data-stage', 'pregame');
+        // Storage full: every write to the outbox fails.
+        await page.evaluate(() => {
+            const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put };
+            w.__put = IDBObjectStore.prototype.put;
+            IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+                if (this.name === 'outbox') throw new DOMException('full', 'QuotaExceededError');
+                return w.__put!.apply(this, args);
+            };
+        });
+        await page.getByRole('button', { name: 'Robot did not show' }).last().click();
+        await page.getByRole('button', { name: 'No-show' }).click();
+        await page.getByRole('button', { name: 'Submit report' }).click();
+        const sheet = page.getByRole('dialog', { name: 'Could not save on this phone' });
+        await expect(sheet.getByTestId('qr-chunk')).toHaveAttribute('data-payload', /^TS\|/);
+        await expect(page).not.toHaveURL(/\/scout\/submitted/);
+
+        await page.evaluate(() => { const w = window as unknown as { __put: typeof IDBObjectStore.prototype.put }; IDBObjectStore.prototype.put = w.__put; });
+        await sheet.getByRole('button', { name: 'Try again' }).click();
+        await expect(page).toHaveURL(/\/scout\/submitted\?report=/);
+        await online(context);
+    });
+
+    test('app closed: the service worker sends the report when the network is back', async ({ page, context, baseURL }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(4, 'blue1'));
+        const id = await submitNoShow(page);
+        await page.close();
+
+        // Only a static page of the site stays open: no app code, so only the service worker can upload.
+        const idle = await context.newPage();
+        await online(context);
+        await idle.goto('/offline.html');
+        const cdp = await context.newCDPSession(idle);
+        const registrationId = new Promise<string>(resolve => {
+            cdp.on('ServiceWorker.workerRegistrationUpdated', e => { const r = e.registrations.find(x => !x.isDeleted); if (r) resolve(r.registrationId); });
+        });
+        await cdp.send('ServiceWorker.enable');
+        // What the browser does by itself when the connection returns (Background Sync).
+        await cdp.send('ServiceWorker.dispatchSyncEvent', { origin: new URL(baseURL!).origin, registrationId: await registrationId, tag: 'ts-outbox', lastChance: false });
+        await expect.poll(async () => {
+            const res = await idle.request.get('/api/events/active/bundle');
+            return ((await res.json()) as { syncedReportIds?: string[] }).syncedReportIds ?? [];
+        }, { timeout: 30_000 }).toContain(id);
+    });
+
+    test('a pit report with a photo saved offline: the report goes first, the photo follows and is attached', async ({ page, context }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto('/pit/team?t=2630');
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+        await page.locator('[data-testid="pit-form"] input[type="file"]').first().setInputFiles({ name: 'robot.png', mimeType: 'image/png', buffer: png });
+        await expect(page.getByRole('img', { name: 'Robot' })).toHaveCount(1);
+        await page.getByRole('button', { name: /Save/ }).first().click();
+        await expect(page).toHaveURL(/\/pit$/);
+        await page.goto('/uploads');
+        const row = page.getByTestId('outbox-item').filter({ hasText: 'Pit · 2630' });
+        await expect(row).toHaveAttribute('data-status', 'pending');
+        await expect(row.getByTestId('row-photos-waiting')).toContainText('1 photo waiting');
+
+        await online(context);
+        await expect(row).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
+        await expect(row.getByTestId('row-photos-waiting')).toHaveCount(0, { timeout: 30_000 });
+        const res = await page.request.get(`/api/pit?event=${event.id}&team=2630`);
+        expect(((await res.json()) as { report: { photos: string[] } }).report.photos).toHaveLength(1);
+    });
+
+    test('backup file: a scouter saves unsent reports to a file and a lead imports it', async ({ page, context, browser }) => {
+        await readyScouter(page);
+        await offline(context);
+        await page.goto(slotUrl(2, 'blue1'));
+        const id = await submitNoShow(page);
+        await page.goto('/uploads');
+        const download = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'More actions' }).click();
+        await page.getByRole('menuitem', { name: 'Save backup file' }).click();
+        const file = await (await download).path();
+
+        const leadCtx = await browser.newContext({ serviceWorkers: 'allow' });
+        const lead = await leadCtx.newPage();
+        await readyScouter(lead, 'lead');
+        await lead.goto('/admin/scan');
+        await lead.getByTestId('import-backup').setInputFiles(file);
+        await expect(lead.getByTestId('received-item')).toHaveCount(1);
+        await expect(lead.getByTestId('received-item')).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
+        await leadCtx.close();
+
+        // The scouter's phone sends its own copy later; the server keeps one report.
+        await online(context);
+        await expect(page.locator(`[data-report="${id}"]`)).toHaveAttribute('data-status', 'synced', { timeout: 30_000 });
     });
 
     test('old slot links redirect to the offline-ready page', async ({ page }) => {

@@ -41,10 +41,12 @@ export async function markHandoffConfirmed(ids: string[]): Promise<number> {
 
 export const retryAll = async () => {
     await db().outbox.where('status').anyOf('rejected', 'auth_required').modify({ status: 'pending', attempts: 0, lastError: undefined });
+    await db().photos.where('status').equals('rejected').modify({ status: 'pending', error: undefined });
 };
 
 export const retryOne = async (id: string) => {
-    await db().outbox.update(id, { status: 'pending', attempts: 0, lastError: undefined });
+    await db().outbox.where('id').equals(id).and(isUnsent).modify({ status: 'pending', attempts: 0, lastError: undefined });
+    await db().photos.where('reportId').equals(id).and(p => p.status === 'rejected').modify({ status: 'pending', error: undefined });
 };
 
 export const removeOne = async (id: string) => {
@@ -52,9 +54,13 @@ export const removeOne = async (id: string) => {
     await db().photos.where('reportId').equals(id).delete();
 };
 
-/** Drop synced rows older than 7 days. */
+/** Drop synced rows older than 7 days, with their uploaded photos. A row whose photos still wait is kept. */
 export async function pruneSynced() {
     const cutoff = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
     const old = await db().outbox.where('status').equals('synced').and(r => (r.syncedAt ?? r.createdAt) < cutoff).primaryKeys();
-    if (old.length) await db().outbox.bulkDelete(old);
+    if (!old.length) return;
+    const waiting = new Set((await db().photos.where('reportId').anyOf(old).and(p => p.status !== 'uploaded').toArray()).map(p => p.reportId));
+    const drop = old.filter(id => !waiting.has(id));
+    await db().outbox.bulkDelete(drop);
+    await db().photos.where('reportId').anyOf(drop).delete();
 }

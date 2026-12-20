@@ -4,7 +4,7 @@ import type { MatchReport, PitReport, ReportStatus } from '@/app/lib/types';
 import { must, rowToMatchReport, rowToPitReport } from './rows';
 
 const MATCH_COLS = 'id, event_id, match_key, match_id, team_number, alliance, station, scouter_id, scouter_name, game_year, form_version, data, derived, status, flag_reason, flags, source, version, client_submitted_at, received_at, updated_at';
-const PIT_COLS = 'id, event_id, team_number, scouter_id, scouter_name, game_year, form_version, data, photos, version, updated_at';
+const PIT_COLS = 'id, event_id, team_number, scouter_id, scouter_name, game_year, form_version, data, photos, version, client_submitted_at, updated_at';
 
 export type ReportFilter = { team?: number; scouterId?: number; status?: ReportStatus | ReportStatus[]; matchKey?: string; excludeVoid?: boolean };
 
@@ -95,6 +95,11 @@ export async function upsertPitReports(rows: Array<{
         must(await getSupabase().from('pit_reports').upsert(payload.slice(i, i + 200), { onConflict: 'event_id,team_number' }), 'upsert pit reports');
     }
     return payload.length;
+}
+
+/** Add one stored photo to a team's pit report (no-op when it is already there). False: no pit report for that team yet. */
+export async function appendPitPhoto(eventId: number, teamNumber: number, path: string): Promise<boolean> {
+    return !!must(await getSupabase().rpc('append_pit_photo', { p_event_id: eventId, p_team_number: teamNumber, p_path: path }), 'attach pit photo');
 }
 
 export async function deletePitReports(eventId: number, opts: { source?: 'simulated' } = {}): Promise<void> {

@@ -282,6 +282,27 @@ test.describe('QR handoff', () => {
         expect(results[0]).toMatchObject({ id, status: 'rejected', reason: 'qr_requires_lead' });
     });
 
+    test('pit reports from two phones: photos are only added, and an older report never replaces a newer one', async ({ request }) => {
+        await apiLogin(request, qaName('scouter'));
+        const pit = (at: number, notes: string, photos: string[]) => ({
+            id: crypto.randomUUID(), kind: 'pit', eventId: event.id, eventKey: event.key, teamNumber: 2630, gameYear: 2026, formVersion: '2026.1',
+            data: { notes }, photos, clientCreatedAt: new Date(at).toISOString(), clientSubmittedAt: new Date(at).toISOString(),
+        });
+        const send = async (r: ReturnType<typeof pit>) => (await (await request.post('/api/reports/batch', { data: { reports: [r] } })).json()).results[0] as { status: string };
+        const stored = async () => (await (await request.get(`/api/pit?event=${event.id}&team=2630`)).json()).report as { data: { notes: string }; photos: string[] };
+        const t = Date.now();
+
+        expect((await send(pit(t - 60_000, 'first phone', ['a/1.jpg']))).status).toBe('ok');
+        // A phone that was offline since before that report uploads late: nothing changes.
+        expect((await send(pit(t - 120_000, 'stale phone', ['b/2.jpg']))).status).toBe('duplicate');
+        expect(await stored()).toMatchObject({ data: { notes: 'first phone' }, photos: ['a/1.jpg'] });
+        // A newer report from a phone that never saw the first photo: answers replaced, photos kept.
+        expect((await send(pit(t, 'second phone', ['c/3.jpg']))).status).toBe('ok');
+        const now = await stored();
+        expect(now.data.notes).toBe('second phone');
+        expect(now.photos.sort()).toEqual(['a/1.jpg', 'c/3.jpg']);
+    });
+
     test('pit report by QR leaves photos on the phone', async ({ page }) => {
         await loginAs(page, qaName('scouter'));
         await blockUploads(page);

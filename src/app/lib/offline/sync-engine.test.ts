@@ -2,9 +2,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { enqueue, retryAll } from './outbox';
-import { syncNow, recoverInterrupted, canUploadRow, resumeAfterSignIn, SYNC_TIMEOUT_MS } from './sync-engine';
-import type { MatchReportInput } from '@/app/lib/types';
+import { enqueue, pruneSynced, retryAll } from './outbox';
+import { syncNow, recoverInterrupted, canUploadRow, resumeAfterSignIn, getSyncState, SYNC_TIMEOUT_MS } from './sync-engine';
+import type { MatchReportInput, PitReportInput } from '@/app/lib/types';
 
 const report = (i: number): MatchReportInput => ({
     id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, kind: 'match', eventId: 1, eventKey: 'e', matchKey: `e_qm${i}`, teamNumber: 2630, station: 'red1',
@@ -22,6 +22,8 @@ const respond = (status: number, body: unknown) => Promise.resolve(new Response(
 describe('sync engine', () => {
     beforeEach(async () => {
         await db().outbox.clear();
+        await db().photos.clear();
+        vi.restoreAllMocks();
         vi.stubGlobal('navigator', { onLine: true });
         vi.stubGlobal('localStorage', memoryStorage());
         signIn(99);
@@ -111,5 +113,121 @@ describe('sync engine', () => {
         signIn(5);
         await resumeAfterSignIn();
         await vi.waitFor(async () => expect((await db().outbox.get(report(11).id))?.status).toBe('synced'));
+    });
+
+    const sentIds = (init?: RequestInit) => (JSON.parse(String(init?.body)) as { reports: { id: string }[] }).reports.map(r => r.id);
+    const pit = (i: number): PitReportInput => ({
+        id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, kind: 'pit', eventId: 1, eventKey: 'e', teamNumber: 1000 + i, gameYear: 2026, formVersion: '2026.1',
+        data: {}, photos: ['other-phone/a.jpg'], clientCreatedAt: new Date().toISOString(), clientSubmittedAt: new Date().toISOString(),
+    });
+
+    it('a server hiccup on one report keeps it queued (no manual retry), the others go; it gives up after many tries', async () => {
+        await enqueue(report(20), 'Q20'); await enqueue(report(21), 'Q21');
+        const fetchMock = vi.fn((_: unknown, init?: RequestInit) => respond(200, { results: sentIds(init).map(id => id === report(20).id ? { id, status: 'rejected', reason: 'server_error', retryable: true } : { id, status: 'ok' }) }));
+        vi.stubGlobal('fetch', fetchMock);
+        await syncNow();
+        expect(fetchMock).toHaveBeenCalledTimes(1); // not resent in a tight loop
+        const row = await db().outbox.get(report(20).id);
+        expect(row?.status).toBe('pending'); expect(row?.attempts).toBe(1);
+        expect((await db().outbox.get(report(21).id))?.status).toBe('synced');
+        await db().outbox.update(report(20).id, { attempts: 7 });
+        await syncNow();
+        expect((await db().outbox.get(report(20).id))?.status).toBe('rejected');
+    });
+
+    it('a refused batch is sent one by one: only the bad report is set aside', async () => {
+        await enqueue(report(22), 'Q22'); await enqueue(report(23), 'Q23'); await enqueue(report(24), 'Q24');
+        vi.stubGlobal('fetch', vi.fn((_: unknown, init?: RequestInit) => {
+            const ids = sentIds(init);
+            if (ids.length > 1 || ids[0] === report(23).id) return respond(400, { message: 'Invalid request', reason: 'invalid_input' });
+            return respond(200, { results: ids.map(id => ({ id, status: 'ok' })) });
+        }));
+        await syncNow();
+        expect((await db().outbox.get(report(22).id))?.status).toBe('synced');
+        expect((await db().outbox.get(report(24).id))?.status).toBe('synced');
+        const bad = await db().outbox.get(report(23).id);
+        expect(bad?.status).toBe('rejected'); expect(bad?.lastError).toBe('Invalid request');
+    });
+
+    it('an edit made while the old version uploads stays queued and is sent next', async () => {
+        await enqueue(report(25), 'Q25');
+        const edited = { ...report(25), data: { edited: true }, clientSubmittedAt: new Date(Date.now() + 1000).toISOString() };
+        const bodies: MatchReportInput[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (_: unknown, init?: RequestInit) => {
+            const sent = (JSON.parse(String(init?.body)) as { reports: MatchReportInput[] }).reports[0];
+            bodies.push(sent);
+            if (bodies.length === 1) await enqueue(edited, 'Q25');
+            return respond(200, { results: [{ id: sent.id, status: 'ok' }] });
+        }));
+        await syncNow();
+        expect(bodies).toHaveLength(2);
+        expect(bodies[1].data).toEqual({ edited: true });
+        expect((await db().outbox.get(report(25).id))?.status).toBe('synced');
+    });
+
+    it('two callers at once make one upload', async () => {
+        await enqueue(report(26), 'Q26');
+        const fetchMock = vi.fn((_: unknown, init?: RequestInit) => respond(200, { results: sentIds(init).map(id => ({ id, status: 'ok' })) }));
+        vi.stubGlobal('fetch', fetchMock);
+        await Promise.all([syncNow(), syncNow()]);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('a storage error does not leave the engine stuck', async () => {
+        await enqueue(report(27), 'Q27');
+        vi.stubGlobal('fetch', vi.fn((_: unknown, init?: RequestInit) => {
+            vi.spyOn(db().outbox, 'where').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+            return respond(200, { results: sentIds(init).map(id => ({ id, status: 'ok' })) });
+        }));
+        await syncNow();
+        expect(getSyncState().syncing).toBe(false);
+        expect(getSyncState().lastError).toMatch(/Quota/);
+        vi.restoreAllMocks();
+        await recoverInterrupted();
+        vi.stubGlobal('fetch', vi.fn((_: unknown, init?: RequestInit) => respond(200, { results: sentIds(init).map(id => ({ id, status: 'ok' })) })));
+        await syncNow();
+        expect((await db().outbox.get(report(27).id))?.status).toBe('synced');
+    });
+
+    it('a pit report goes first; its photo retries on its own until it is attached', async () => {
+        const p = pit(1);
+        await enqueue(p, 'Pit 1001');
+        await db().photos.add({ id: '00000000-0000-4000-a000-000000000001', reportId: p.id, blob: new Blob(['x']), status: 'pending', createdAt: new Date().toISOString() });
+        let photoOk = false;
+        const photoCalls: FormData[] = [];
+        let reportBody: PitReportInput | null = null;
+        vi.stubGlobal('fetch', vi.fn((url: unknown, init?: RequestInit) => {
+            if (String(url) === '/api/photos') {
+                photoCalls.push(init?.body as FormData);
+                return photoOk ? respond(201, { path: `${p.id}/00000000-0000-4000-a000-000000000001.jpg`, attached: true }) : respond(503, { message: 'down' });
+            }
+            reportBody = (JSON.parse(String(init?.body)) as { reports: PitReportInput[] }).reports[0];
+            return respond(200, { results: [{ id: p.id, status: 'ok' }] });
+        }));
+        await syncNow();
+        // The report is in, with the photos the form knew about untouched; the photo still waits.
+        expect((await db().outbox.get(p.id))?.status).toBe('synced');
+        expect(reportBody!.photos).toEqual(['other-phone/a.jpg']);
+        expect((await db().photos.get('00000000-0000-4000-a000-000000000001'))?.status).toBe('pending');
+        photoOk = true;
+        await syncNow();
+        const stored = await db().photos.get('00000000-0000-4000-a000-000000000001');
+        expect(stored?.status).toBe('uploaded'); expect(stored?.path).toContain(p.id);
+        expect(photoCalls[1].get('photoId')).toBe('00000000-0000-4000-a000-000000000001');
+        expect(photoCalls[1].get('teamNumber')).toBe('1001');
+        // Nothing left: no more requests.
+        const calls = photoCalls.length;
+        await syncNow();
+        expect(photoCalls).toHaveLength(calls);
+    });
+
+    it('old synced rows are pruned, except one whose photo still waits', async () => {
+        const old = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();
+        await enqueue(report(28), 'Q28'); await enqueue(pit(2), 'Pit 1002');
+        await db().outbox.toCollection().modify({ status: 'synced', syncedAt: old });
+        await db().photos.add({ id: '00000000-0000-4000-a000-000000000002', reportId: pit(2).id, blob: new Blob(['x']), status: 'pending', createdAt: old });
+        await pruneSynced();
+        expect(await db().outbox.get(report(28).id)).toBeUndefined();
+        expect(await db().outbox.get(pit(2).id)).toBeDefined();
     });
 });

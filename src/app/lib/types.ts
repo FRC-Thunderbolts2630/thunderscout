@@ -184,6 +184,8 @@ export type PitReport = {
     data: Record<string, unknown>;
     photos: string[];
     version: number;
+    /** When the scouter saved it on their phone (null for seeded rows). */
+    clientSubmittedAt?: string | null;
     updatedAt: string;
 };
 

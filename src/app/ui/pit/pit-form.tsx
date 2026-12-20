@@ -17,6 +17,7 @@ import { enqueue } from '@/app/lib/offline/outbox';
 import { syncNow } from '@/app/lib/offline/sync-engine';
 import { pitDraftId } from '@/app/lib/offline/use-outbox';
 import { api } from '@/app/lib/client-api';
+import { SaveFailedDialog } from '@/app/ui/scout/save-failed';
 import type { PitReport, PitReportInput } from '@/app/lib/types';
 
 export function PitForm({ team }: { team: number }) {
@@ -35,14 +36,18 @@ export function PitForm({ team }: { team: number }) {
     const [existing, setExisting] = useState<PitReport | null>(null);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [saveFailed, setSaveFailed] = useState<PitReportInput | null>(null);
+    const scouterId = session?.scouterId;
 
     // Load: draft > server report > defaults
     useEffect(() => {
         if (!game || !draftId || !event || answers) return;
         let cancelled = false;
         (async () => {
-            const d = await db().drafts.get(draftId);
-            const outboxItem = await db().outbox.where('eventId').equals(event.id).and(r => r.kind === 'pit' && r.report.teamNumber === team).first();
+            const d = await db().drafts.get(draftId).catch(() => undefined);
+            // Only this scouter's own row: on a shared phone, someone else's unsent report keeps its id.
+            const outboxItem = await db().outbox.where('eventId').equals(event.id)
+                .and(r => r.kind === 'pit' && r.report.teamNumber === team && r.report.source !== 'qr' && (r.scouterId === undefined || r.scouterId === scouterId)).first().catch(() => undefined);
             let server: PitReport | null = null;
             // Short timeout: on one bar of signal the form must still open from the draft or defaults.
             try { server = (await api<{ report: PitReport | null }>(`/api/pit?event=${event.id}&team=${team}`, { timeoutMs: 5000 })).report; } catch { /* offline */ }
@@ -56,7 +61,7 @@ export function PitForm({ team }: { team: number }) {
             else setAnswers({ ...game.defaultPit });
         })();
         return () => { cancelled = true; };
-    }, [game, draftId, event, team, answers]);
+    }, [game, draftId, event, team, answers, scouterId]);
 
     useEffect(() => {
         if (!answers || !draftId || !event || !dirty) return;
@@ -70,7 +75,8 @@ export function PitForm({ team }: { team: number }) {
     const set = useCallback((id: string, value: unknown) => { setAnswers(prev => (prev ? { ...prev, [id]: value } : prev)); setDirty(true); }, []);
 
     const save = async () => {
-        if (!game || !answers || !event || !session) return;
+        if (!game || !answers || !event) return;
+        if (!session) { toast({ type: 'error', message: 'Sign in to save. Your answers are kept as a draft on this phone.' }); return; }
         const parsed = game.pitSchema.safeParse(answers);
         if (!parsed.success) { toast({ type: 'error', message: `Check the form: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` }); return; }
         setSaving(true);
@@ -79,9 +85,18 @@ export function PitForm({ team }: { team: number }) {
             id: reportId, kind: 'pit', eventId: event.id, eventKey: event.key, teamNumber: team, gameYear: game.year, formVersion: game.formVersion,
             data: parsed.data as Record<string, unknown>, photos: existing?.photos ?? [], clientCreatedAt: now, clientSubmittedAt: now,
         };
-        await enqueue(report, `Pit · ${team}`, { id: session.scouterId, name: session.name });
-        if (draftId) await db().drafts.delete(draftId);
-        syncNow();
+        try {
+            await enqueue(report, `Pit · ${team}`, { id: session.scouterId, name: session.name });
+            // Believe it only when it reads back: the draft is deleted next.
+            if ((await db().outbox.get(report.id))?.report.clientSubmittedAt !== now) throw new Error('not stored');
+        } catch {
+            // The draft stays; the report can still leave the phone as a QR code.
+            setSaving(false); setSaveFailed(report);
+            return;
+        }
+        setSaveFailed(null);
+        if (draftId) await db().drafts.delete(draftId).catch(() => {});
+        void syncNow();
         toast({ type: 'success', message: `Pit report for ${team} saved.` });
         router.push('/pit');
     };
@@ -122,6 +137,9 @@ export function PitForm({ team }: { team: number }) {
                     <Button variant="primary" size="lg" loading={saving} onClick={save}><CheckCircleIcon className="w-5 h-5" /> Save</Button>
                 </div>
             </div>
+            {saveFailed && session && (
+                <SaveFailedDialog report={saveFailed} author={{ id: session.scouterId, name: session.name }} retrying={saving} onRetry={save} onClose={() => setSaveFailed(null)} />
+            )}
         </div>
     );
 }

@@ -39,13 +39,18 @@ export type OutboxItem = {
     handoff?: { shownAt: string; confirmedAt?: string };
 };
 
-export type StoredPhoto = { id: string; reportId: string; blob: Blob; status: 'pending' | 'uploaded'; path?: string; createdAt: string };
+/** A pit photo. `pending` waits for its report to reach the server, then uploads on its own; `rejected` was refused (too large). */
+export type StoredPhoto = { id: string; reportId: string; blob: Blob; status: 'pending' | 'uploaded' | 'rejected'; path?: string; error?: string; createdAt: string };
+
+/** Small key/value facts the service worker needs (it has no localStorage): `session` = signed-in scouter id. */
+export type MetaRow = { key: string; value: unknown };
 
 class ThunderScoutDb extends Dexie {
     bundles!: EntityTable<StoredBundle, 'key'>;
     drafts!: EntityTable<Draft, 'id'>;
     outbox!: EntityTable<OutboxItem, 'id'>;
     photos!: EntityTable<StoredPhoto, 'id'>;
+    meta!: EntityTable<MetaRow, 'key'>;
 
     constructor() {
         super('thunderscout');
@@ -55,6 +60,7 @@ class ThunderScoutDb extends Dexie {
             outbox: 'id, status, kind, eventId, createdAt',
             photos: 'id, reportId, status',
         });
+        this.version(2).stores({ meta: 'key' });
     }
 }
 

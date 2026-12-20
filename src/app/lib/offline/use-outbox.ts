@@ -9,8 +9,27 @@ export function useOutbox(): OutboxItem[] {
     return useLiveQuery(() => db().outbox.orderBy('createdAt').reverse().toArray(), [], []) ?? [];
 }
 
+/** Photos not on the server yet, counted per report id (`rejected` ones need attention). */
+export function useWaitingPhotos(): Map<string, { waiting: number; rejected: number; error?: string }> {
+    const rows = useLiveQuery(() => db().photos.where('status').anyOf('pending', 'rejected').toArray(), [], []) ?? [];
+    const map = new Map<string, { waiting: number; rejected: number; error?: string }>();
+    for (const p of rows) {
+        const entry = map.get(p.reportId) ?? { waiting: 0, rejected: 0 };
+        if (p.status === 'rejected') { entry.rejected += 1; entry.error = p.error; } else entry.waiting += 1;
+        map.set(p.reportId, entry);
+    }
+    return map;
+}
+
+/** Reports not on the server yet, plus sent pit reports whose photos still wait. */
 export function usePendingCount(): number {
-    return useLiveQuery(async () => db().outbox.where('status').anyOf('pending', 'uploading', 'auth_required', 'rejected').count(), [], 0) ?? 0;
+    return useLiveQuery(async () => {
+        const unsent = await db().outbox.where('status').anyOf('pending', 'uploading', 'auth_required', 'rejected').count();
+        const photoReports = [...new Set((await db().photos.where('status').anyOf('pending', 'rejected').toArray()).map(p => p.reportId))];
+        if (photoReports.length === 0) return unsent;
+        const rows = await db().outbox.bulkGet(photoReports);
+        return unsent + rows.filter(r => r?.status === 'synced').length;
+    }, [], 0) ?? 0;
 }
 
 /** Match reports this device produced for the event (any sync status): used to mark slots as covered. */

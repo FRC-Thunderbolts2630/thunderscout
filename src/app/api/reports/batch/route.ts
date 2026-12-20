@@ -47,7 +47,9 @@ export async function POST(request: Request) {
                 if (r.kind === 'match') results.push(await handleMatch(r, event, year, game, scouter, source, session));
                 else results.push(await handlePit(r, event, year, game, scouter, source));
             } catch (e) {
-                results.push({ id: r.id, status: 'rejected', reason: e instanceof Error ? e.message : 'server_error' });
+                // Our failure (database hiccup), not the report's: the phone keeps it queued and retries by itself.
+                console.error('Could not store report', r.id, e);
+                results.push({ id: r.id, status: 'rejected', reason: 'server_error', retryable: true });
             }
         }
         return NextResponse.json({ results });
@@ -95,13 +97,18 @@ async function handlePit(r: Extract<import('zod').infer<typeof reportInputSchema
     const parsed = game.pitSchema.safeParse(r.data);
     if (!parsed.success) return { id: r.id, status: 'rejected', reason: `invalid_pit: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` };
     const existing = await getPitReport(event.id, r.teamNumber);
-    if (existing && existing.updatedAt && existing.id === r.id && new Date(existing.updatedAt) >= new Date(r.clientSubmittedAt)) {
+    // Both times come from phones (never the server clock): a resend, or a report older than the one we
+    // hold (a phone that was offline for hours), changes nothing. Its photos still attach on their own.
+    const storedAt = existing?.clientSubmittedAt ?? (existing?.id === r.id ? existing.updatedAt : null);
+    if (existing && storedAt && new Date(storedAt) >= new Date(r.clientSubmittedAt)) {
         return { id: r.id, status: 'duplicate' };
     }
-    // One pit report per team per event: keep the existing row id, replace its content.
+    // One pit report per team per event: keep the existing row id, replace its content. Photos are only
+    // ever added: another phone's photos must survive an upload from a phone that never saw them.
+    const photos = [...new Set([...(existing?.photos ?? []), ...r.photos])];
     await upsertPitReports([{
         id: existing?.id ?? r.id, eventId: event.id, teamNumber: r.teamNumber, scouterId: scouter.id, scouterName: scouter.name,
-        gameYear: year, formVersion: r.formVersion, data: parsed.data as Record<string, unknown>, photos: r.photos, source, clientSubmittedAt: r.clientSubmittedAt,
+        gameYear: year, formVersion: r.formVersion, data: parsed.data as Record<string, unknown>, photos, source, clientSubmittedAt: r.clientSubmittedAt,
     }]);
     return { id: r.id, status: 'ok' };
 }
