@@ -2,9 +2,9 @@ import type { ZodType, ZodTypeDef } from 'zod';
 
 /*
  * The season contract. Everything game-specific (form, scoring, derived metrics,
- * analytics metric list, picklist export, external data keys) implements this
+ * analytics metric list, external data keys) implements this
  * interface from inside src/game/<year>/. Nothing outside that folder may import
- * a season's ids or constants: pages, API routes, analytics and export all
+ * a season's ids or constants: pages, API routes, analytics and the picklist all
  * receive the game via gameForYear(event.year).
  */
 
@@ -99,22 +99,6 @@ export type ExternalStats = {
     match13?: Record<string, unknown>;
 };
 
-export type ExportContext = {
-    team: number;
-    agg: TeamAggregate | undefined;
-    pit: Answers | undefined;
-    ext: ExternalStats;
-    /** Which per-team statistic to export (see StatMode in lib/analytics/aggregate). */
-    mode: 'mean' | 'top80' | 'recent3' | 'max';
-};
-
-export type ExportColumn = {
-    header: string;
-    value: (ctx: ExportContext) => number | string | '';
-    /** External keys this column reads, reported as "unmapped" when absent from the synced data. */
-    externalKey?: string;
-};
-
 export type SummaryCard = {
     key: string;
     label: string;
@@ -164,9 +148,6 @@ export type GameConfig<A extends Answers = Answers, D extends Derived = Derived>
     rpTargets: readonly RpTarget[];
     /** Official alliance points comparable to the sum of predictionMetric over the 3 robots (e.g. total - fouls). */
     officialScore: (breakdown: Record<string, unknown>) => number | null;
-    exportColumns: readonly ExportColumn[];
-    /** Optional extra columns a picklist tool can ingest as plain metrics (`?extended=1`). */
-    extendedExportColumns?: readonly ExportColumn[];
     external: ExternalKeyMap;
     softFlags: (answers: A, derived: D, ctx: SoftFlagContext) => string[];
     /** Optional pre-match tips for the drive team (match page). */

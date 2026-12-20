@@ -11,12 +11,12 @@ git push -u origin main
 ```
 Work on branches and open PRs; `main` is what Vercel deploys.
 
-## 2. Supabase (same project as ThunderPick)
+## 2. Supabase (project `thunderpick`, shared with the old ThunderPick app)
 ```bash
 npx supabase login                      # once
 npx supabase link --project-ref <ref>   # the ThunderPick project ref (from SUPABASE_URL)
 npx supabase migration list --remote    # what is applied, what is pending
-pnpm db:push                            # applies supabase/migrations to the linked project (--remote); picklists is left untouched
+pnpm db:push                            # applies supabase/migrations to the linked project (--remote); ThunderPick's old `picklists` table is left untouched
 pnpm db:check --env .env.prod.local     # every table, column and bucket the backend needs: must be all "ok"
 ```
 Create the private storage bucket `pit-photos` if the migration could not (Dashboard → Storage).
@@ -43,7 +43,7 @@ repo (Vercel → Project → Settings → Git), deploy from the repo root with `
 
 Import the GitHub repo, framework Next.js, build `pnpm build`. Environment variables (Production + Preview):
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_PASSCODE` (bootstrap / recovery of the admin account only),
-`TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_PICKLIST_URL`.
+`TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`.
 `vercel.json` pins the functions to `fra1` (Frankfurt), next to the Supabase project (eu-central-1).
 Never set `QA_MODE` in production (it enables a test-only endpoint). There is no Vercel cron: Supabase calls
 `GET /api/cron/sync` (section 2).
@@ -53,7 +53,9 @@ Never set `QA_MODE` in production (it enables a test-only endpoint). There is no
 1. Manage → Event → Add from TBA (`2026isde1`), set active.
 2. Manage → Users: mark who is present and, under Event days, who is off on which day. Matches are assigned automatically with equal breaks; Manage → Assignments shows the grid and lets a lead set cells by hand.
 3. Scouters install the app to the home screen (Add to Home Screen) while on Wi-Fi so the shell is cached.
-4. Admin → Export → Download CSV → ThunderPick.
+4. Picklist (admin, super scouter, drive team / strategy): New picklist. Every team at the event is listed best first with the
+   Teams page's live numbers (Average / Top 80% / Recent 3 / Max); drag to rank, mark picks, add notes and formulas.
+   Several people can edit the same list at once; changes merge.
 
 ## 5. Stadium with no signal (signal only outside)
 Scouting works with no connection: forms, saving, the schedule and QR handoff all run on the phone.

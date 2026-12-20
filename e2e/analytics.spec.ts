@@ -29,21 +29,4 @@ test.describe('team statistics modes', () => {
         await expect(page.getByTestId('stat-mode').first().getByRole('tab', { selected: true })).toHaveText('Max');
         expect(errors).toEqual([]);
     });
-
-    test('export accepts every mode; Max ≥ Average for scoring columns; old mode names fall back to Average', async ({ request }) => {
-        await seedEvent(request, { simulate: true, label: 'modes-export' });
-        await apiLogin(request, qaName('strategy'), { role: 'strategy' });
-        type Preview = { headers: string[]; rows: (number | string)[][] };
-        const get = async (mode: string) => (await (await request.get(`/api/export/preview?mode=${mode}`)).json()) as Preview;
-        const [avg, top, recent, max, old] = await Promise.all(['mean', 'top80', 'recent3', 'max', 'capability'].map(get));
-        for (const p of [avg, top, recent, max]) expect(p.headers).toHaveLength(27);
-        expect(old.rows).toEqual(avg.rows);
-        const col = avg.headers.indexOf('Auto Fuel Only');
-        expect(col).toBeGreaterThanOrEqual(0);
-        for (let i = 0; i < avg.rows.length; i++) {
-            const a = avg.rows[i][col], m = max.rows[i][col];
-            if (typeof a === 'number' && typeof m === 'number') expect(m).toBeGreaterThanOrEqual(a);
-        }
-        expect(max.rows).not.toEqual(avg.rows);
-    });
 });

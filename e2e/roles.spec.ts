@@ -11,7 +11,7 @@ test.describe('roles', () => {
         await page.goto('/teams/2630');
         await expect(page.getByTestId('role-blocked')).toHaveCount(0);
         await expect(page.getByRole('heading', { name: /2630/ }).first()).toBeVisible();
-        for (const path of ['/picklist', '/compare', '/admin', '/admin/scouters', '/admin/export']) {
+        for (const path of ['/picklist', '/compare', '/admin', '/admin/scouters']) {
             await page.goto(path);
             await expect(page.getByTestId('role-blocked'), path).toBeVisible();
         }

@@ -13,24 +13,25 @@ if [ $STDIN = 1 ]; then FILES=$(cat); else
 QA_FILES="$FILES" BASE="$BASE" PRETTY="$PRETTY" python3 - <<'PY'
 import json, os, re, sys
 files = [l.strip() for l in os.environ.get('QA_FILES', '').splitlines() if l.strip()]
-ALL = ["auth", "scout", "qr", "admin", "game", "roles", "analytics", "match", "responsive"]
+ALL = ["auth", "scout", "qr", "admin", "game", "roles", "analytics", "match", "picklist", "responsive"]
 # specs with @phone tests: the phone project runs whenever one of them is selected
-PHONE_SPECS = {"auth", "scout", "qr", "roles", "analytics", "match", "responsive"}
+PHONE_SPECS = {"auth", "scout", "qr", "roles", "analytics", "match", "picklist", "responsive"}
 # areas whose change can break scouting with no signal: run the offline suite (production build + service worker)
 OFFLINE_AREAS = {"offline", "qr", "scout-shell", "auth", "shell", "config", "e2e-offline", "primitives"}
 PHONE_FORM = ["phone-pregame", "phone-auto", "phone-teleop", "phone-endgame", "phone-post", "phone-review"]
 ALL_SHOTS = ["home", "scout", "matches", "teams", "team", "drive", "pit", "pitform", "admin", "event", "scouters", "assignments",
-             "coverage", "spr", "flags", "export", "uploads", "settings", "preview", "leaderboard", "phone-home", "phone-login"] + PHONE_FORM
-ADMIN_PAGES = ["event", "scouters", "assignments", "coverage", "spr", "flags", "export"]
+             "coverage", "spr", "flags", "picklists", "picklist", "uploads", "settings", "preview", "leaderboard", "phone-home", "phone-login", "phone-picklist"] + PHONE_FORM
+ADMIN_PAGES = ["event", "scouters", "assignments", "coverage", "spr", "flags"]
 # (regex, area, specs, shots) — first match wins; None = refined below
 RULES = [
  (r'^src/app/lib/(gamification/|shift-plan|hooks/use-scouter-stats)|^src/app/ui/game/|^src/app/ui/scout/shift-|^src/app/\(app\)/leaderboard/|^src/app/api/scouters/stats/', 'scouter-game', ['game'], ['home', 'leaderboard', 'phone-home', 'scouters']),
- (r'^src/game/', 'game', ['scout', 'admin'], ['scout', 'teams', 'team', 'export', 'pitform'] + PHONE_FORM),
+ (r'^src/game/', 'game', ['scout', 'admin', 'picklist'], ['scout', 'teams', 'team', 'picklist', 'pitform'] + PHONE_FORM),
+ (r'^src/app/lib/picklist/|^src/app/ui/picklist/|^src/app/\(app\)/picklist/|^src/app/api/picklists/|^src/app/lib/db/picklists\.ts$', 'picklist', ['picklist', 'roles', 'responsive'], ['picklists', 'picklist', 'phone-picklist']),
  (r'^src/app/lib/offline/|^src/app/sw\.ts$|^src/app/\(app\)/uploads/|^public/offline\.html$|^src/app/ui/scout/submitted-view\.tsx$', 'offline', ['scout', 'qr'], ['uploads', 'phone-home', 'phone-review']),
  (r'^src/app/lib/qr/|^src/app/ui/scout/qr-[a-z-]+\.tsx$|^src/app/ui/admin/scan-admin\.tsx$|^src/app/\(app\)/admin/scan/', 'qr', ['qr'], ['uploads', 'phone-review']),
  (r'^src/app/\(app\)/scout/(slot|\[matchKey\])/|^src/app/\(app\)/pit/(team|\[team\])/', 'scout-shell', ['scout', 'qr'], ['phone-pregame', 'pitform']),
  (r'^playwright\.offline\.config\.ts$|^e2e/offline/', 'e2e-offline', [], []),
- (r'^src/app/lib/analytics/|^src/app/lib/hooks/use-event-analytics\.ts$', 'analytics', ['admin', 'match'], ['teams', 'team', 'preview', 'drive', 'spr', 'coverage']),
+ (r'^src/app/lib/analytics/|^src/app/lib/hooks/use-event-analytics\.ts$', 'analytics', ['admin', 'match', 'picklist'], ['teams', 'team', 'preview', 'drive', 'spr', 'coverage', 'picklist']),
  (r'^src/app/lib/assignments/|^src/app/lib/db/availability\.ts$', 'assignments', ['roles', 'game'], ['assignments', 'scouters', 'board', 'home']),
  (r'^src/app/lib/auth/|^src/middleware\.ts$|^src/app/\(auth\)/|^src/app/lib/routes\.ts$|^src/app/api/admin/scouters/', 'auth', ['auth', 'roles'], ['phone-login', 'settings', 'admin', 'scouters', 'phone-home-lead', 'phone-home-strategy', 'phone-home-admin']),
  (r'^src/app/ui/home/|^src/app/\(app\)/page\.tsx$|^src/app/\(app\)/admin/board/|^src/app/lib/hooks/use-board\.ts$|^src/app/api/admin/(board|availability)/', 'role-home', ['roles'], ['home', 'board', 'phone-home', 'phone-home-lead', 'phone-home-strategy', 'phone-home-admin']),
@@ -47,21 +48,21 @@ RULES = [
  (r'^src/app/\(app\)/', 'pages', ['auth'], ['home']),
  (r'^src/app/lib/', 'lib', ALL, None),
  (r'^e2e/tools/', 'e2e-tools', [], []),
- (r'^e2e/(auth|scout|qr|admin|game|roles|analytics|match|responsive)\.spec\.ts$', 'e2e', None, []),
+ (r'^e2e/(auth|scout|qr|admin|game|roles|analytics|match|picklist|responsive)\.spec\.ts$', 'e2e', None, []),
  (r'^e2e/', 'e2e', ALL, []),
  (r'^supabase/migrations/', 'migrations', ALL, []),
  (r'^(package\.json|pnpm-lock\.yaml|tsconfig\.json|next\.config\.mjs|postcss\.config\.mjs|playwright\.config\.ts|vercel\.json)$', 'config', ALL, []),
  (r'^(vitest\.config\.ts|\.eslintrc\.json|\.env\.example)$', 'config', [], []),
  (r'^(docs/|README\.md$|CLAUDE\.md$|\.claude/|skills-lock\.json$)', 'docs', [], []),
 ]
-API_SPECS = {'auth': ['auth'], 'admin': ['admin', 'auth'], 'export': ['admin'], 'analytics': ['admin', 'match'], 'reports': ['scout'],
+API_SPECS = {'auth': ['auth'], 'admin': ['admin', 'auth'], 'analytics': ['admin', 'match', 'picklist'], 'reports': ['scout'],
              'events': ['scout'], 'scouters': ['auth'], 'pit': [], 'photos': [], 'cron': [], 'health': []}
-API_SHOTS = {'export': ['export'], 'analytics': ['teams', 'team', 'preview'], 'admin/events': ['event'], 'admin/scouters': ['scouters'],
+API_SHOTS = {'analytics': ['teams', 'team', 'preview', 'picklist'], 'admin/events': ['event'], 'admin/scouters': ['scouters'],
              'admin/assignments': ['assignments'], 'admin/coverage': ['coverage'], 'admin/spr': ['spr'], 'admin/reports': ['flags'],
              'admin/settings': ['scouters', 'settings'], 'admin/sync': ['event'], 'reports': ['scout', 'uploads'], 'events': ['home', 'scout'],
              'pit': ['pit', 'pitform'], 'photos': ['pitform'], 'scouters': ['phone-login'], 'auth': ['phone-login']}
 LIB_SHOTS = {'db/reports': ['scout', 'uploads', 'flags'], 'db/events': ['event', 'matches'], 'db/matches': ['event', 'matches'],
-             'db/scouters': ['scouters'], 'db/assignments': ['assignments'], 'export': ['export'], 'integrations': ['event'], 'demo': ['event']}
+             'db/scouters': ['scouters'], 'db/assignments': ['assignments'], 'integrations': ['event'], 'demo': ['event']}
 NOTES = {'pit': 'only e2e/qr.spec.ts saves a pit report (by QR): check the pit/pitform screenshots and exercise /pit/team?t=2630 by hand',
          'qr': 'QR handoff: e2e/qr.spec.ts "scans" by pasting code text; the camera path (jsQR/BarcodeDetector) is covered by the unit round trip in src/app/lib/qr/payload.test.ts, check it once on a real phone before a competition',
          'offline': 'offline behaviour needs the production build: the plan includes offline_e2e (e2e/offline/offline.spec.ts)',
@@ -88,7 +89,7 @@ for f in files:
     elif area == 'lib':
         sh = next((v for k, v in LIB_SHOTS.items() if f'lib/{k}' in f), ['home'])
     elif area == 'e2e' and sp is None:
-        sp = [re.search(r'(auth|scout|qr|admin|game|roles|analytics|match|responsive)\.spec', f).group(1)]
+        sp = [re.search(r'(auth|scout|qr|admin|game|roles|analytics|match|picklist|responsive)\.spec', f).group(1)]
     per_file[f] = area; add(area, sp, sh)
     if area in NOTES: notes.add(NOTES[area])
     if re.search(r'^src/app/(ui|\(app\)|\(auth\))/.*\.tsx$|^src/app/globals\.css$|^tailwind\.config\.ts$', f): checks.add('design')

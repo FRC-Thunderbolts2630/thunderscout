@@ -2,8 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowPathIcon, ArrowDownTrayIcon, FireIcon, Bars3BottomLeftIcon, Bars4Icon, ViewColumnsIcon, UsersIcon, TrophyIcon, BoltIcon, RocketLaunchIcon, ShieldCheckIcon, ArrowUpIcon, ScaleIcon } from '@heroicons/react/24/outline';
-import Link from 'next/link';
+import { ArrowPathIcon, FireIcon, Bars3BottomLeftIcon, Bars4Icon, ViewColumnsIcon, UsersIcon, TrophyIcon, BoltIcon, RocketLaunchIcon, ShieldCheckIcon, ArrowUpIcon, ScaleIcon } from '@heroicons/react/24/outline';
 import { gameForYear } from '@/game';
 import { can } from '@/app/lib/auth/permissions';
 import type { SummaryCard, TeamAggregate } from '@/game/types';
@@ -88,7 +87,6 @@ export function TeamsTable() {
     return (
         <div className="flex flex-col h-full">
             <PageHeader title="Teams" back={{ href: '/', label: 'Home' }} status={<EventChip event={data?.event} />}
-                primary={strategist ? <Link href="/admin/export"><Button variant="outline"><ArrowDownTrayIcon className="w-4 h-4" /><span className="hidden sm:inline">Export</span></Button></Link> : undefined}
                 menuItems={[{ label: 'Refresh', icon: ArrowPathIcon, onSelect: refresh }, ...(strategist ? [{ label: 'Compare teams', icon: ScaleIcon, onSelect: () => router.push('/compare') }] : [])]} />
             <PageBody>
                 <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 min-h-0 flex-1">

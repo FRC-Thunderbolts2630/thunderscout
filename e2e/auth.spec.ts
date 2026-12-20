@@ -72,10 +72,10 @@ test.describe('auth', () => {
         expect((await request.get('/api/events')).status()).toBe(200);
         expect((await request.get('/api/analytics/event')).status()).not.toBe(403);
         expect((await request.get('/api/admin/scouters')).status()).toBe(403);
-        expect((await request.get('/api/export/preview')).status()).toBe(403);
+        expect((await request.get('/api/picklists')).status()).toBe(403);
 
         await apiLogin(request, qaName('strategy'), { role: 'strategy' });
-        expect((await request.get('/api/export/preview')).status()).not.toBe(403);
+        expect((await request.get('/api/picklists')).status()).not.toBe(403);
         expect((await request.get('/api/admin/scouters')).status()).toBe(403);
 
         const admin = qaName('admin');

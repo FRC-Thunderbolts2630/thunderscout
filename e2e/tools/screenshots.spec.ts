@@ -17,7 +17,7 @@ test('capture screens', async ({ page, request, browser }) => {
     const shots: [string, string][] = [
         ['home', '/'], ['scout', '/scout'], ['matches', '/matches'], ['teams', '/teams'], ['team', '/teams/2630'], ['drive', '/drive-team'],
         ['pit', '/pit'], ['pitform', '/pit/2630'], ['admin', '/admin'], ['board', '/admin/board'], ['event', '/admin/event'], ['scouters', '/admin/scouters'],
-        ['assignments', '/admin/assignments'], ['coverage', '/admin/coverage'], ['spr', '/admin/spr'], ['flags', '/admin/flags'], ['export', '/admin/export'], ['uploads', '/uploads'], ['settings', '/settings'], ['leaderboard', '/leaderboard'],
+        ['assignments', '/admin/assignments'], ['coverage', '/admin/coverage'], ['spr', '/admin/spr'], ['flags', '/admin/flags'], ['uploads', '/uploads'], ['settings', '/settings'], ['leaderboard', '/leaderboard'],
     ];
     for (const [name, url] of shots) {
         if (!want(name)) continue;
@@ -27,10 +27,18 @@ test('capture screens', async ({ page, request, browser }) => {
         await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
     }
     const ev = await (await page.request.get('/api/events/active')).json();
+    // The picklist list and one list (its teams fill in on first open).
+    const created = await page.request.post('/api/picklists', { data: { name: qaName('shots list'), data: [], sortOrder: 'Picklist Order', sortDirection: 'asc', computedColumns: [] } });
+    const picklistUrl = created.ok() ? `/picklist/${(await created.json()).picklist.id}` : '/picklist';
+    for (const [name, url] of [['picklists', '/picklist'], ['picklist', picklistUrl]] as [string, string][]) {
+        if (!want(name)) continue;
+        await page.goto(url); await page.waitForLoadState('networkidle'); await page.waitForTimeout(800);
+        await page.screenshot({ path: `${OUT}/${name}.png` });
+    }
     if (want('preview')) { await page.goto(`/matches/${ev.event.key}_qm3`); await page.waitForLoadState('networkidle'); await page.waitForTimeout(600); await page.screenshot({ path: `${OUT}/preview.png` }); }
     // Phone twins (390×844) of every desktop page above, as phone-<name>. "home" is covered by
     // phone-home (scouter) and phone-home-<role> below.
-    const twins = [...shots.filter(([n]) => n !== 'home'), ['preview', `/matches/${ev.event.key}_qm3`] as [string, string]].filter(([n]) => want(`phone-${n}`));
+    const twins = [...shots.filter(([n]) => n !== 'home'), ['preview', `/matches/${ev.event.key}_qm3`] as [string, string], ['picklists', '/picklist'] as [string, string], ['picklist', picklistUrl] as [string, string]].filter(([n]) => want(`phone-${n}`));
     if (twins.length) {
         const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
         const tp = await c.newPage();

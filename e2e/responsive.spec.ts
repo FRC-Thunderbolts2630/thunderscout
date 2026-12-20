@@ -17,7 +17,9 @@ import { seedEvent, type SeededEvent } from './seed';
  *  - console errors.
  */
 
-type Route = { name: string; path: (ev: SeededEvent) => string };
+/** The seeded event plus a picklist made for it (the editor needs an id). */
+type Ctx = SeededEvent & { picklistId: string };
+type Route = { name: string; path: (ev: Ctx) => string };
 const ROUTES: Route[] = [
     { name: 'home', path: () => '/' },
     { name: 'scout', path: () => '/scout' },
@@ -28,6 +30,8 @@ const ROUTES: Route[] = [
     { name: 'teams', path: () => '/teams' },
     { name: 'team', path: () => '/teams/2630' },
     { name: 'compare', path: () => '/compare?teams=2630,1690' },
+    { name: 'picklists', path: () => '/picklist' },
+    { name: 'picklist', path: ev => `/picklist/${ev.picklistId}` },
     { name: 'drive team', path: () => '/drive-team' },
     { name: 'leaderboard', path: () => '/leaderboard' },
     { name: 'settings', path: () => '/settings' },
@@ -36,7 +40,6 @@ const ROUTES: Route[] = [
     { name: 'board', path: () => '/admin/board' },
     { name: 'coverage', path: () => '/admin/coverage' },
     { name: 'event', path: () => '/admin/event' },
-    { name: 'export', path: () => '/admin/export' },
 ];
 
 type Problem = { kind: 'page-scroll' | 'overflow' | 'small-target'; what: string };
@@ -126,8 +129,11 @@ test.describe('responsive layout', () => {
         test.setTimeout(600_000);
         const errors = trackConsoleErrors(page);
         const phone = info.project.name === 'phone';
-        const ev = await seedEvent(request, { simulate: true, label: 'responsive' });
+        const seeded = await seedEvent(request, { simulate: true, label: 'responsive' });
         await apiLogin(page.request, qaName('responsive'), { role: 'admin' }); // page.request shares the page's cookies
+        const list = await page.request.post('/api/picklists', { data: { name: qaName('layout'), data: [], sortOrder: 'Picklist Order', sortDirection: 'asc', computedColumns: [] } });
+        expect(list.status(), await list.text()).toBe(201);
+        const ev: Ctx = { ...seeded, picklistId: (await list.json()).picklist.id };
         // RESP_ONLY="teams,match preview" limits the run to those pages (the QA skill uses it for touched pages).
         const only = process.env.RESP_ONLY ? new Set(process.env.RESP_ONLY.split(',').map(x => x.trim())) : null;
         for (const route of ROUTES.filter(r => !only || only.has(r.name))) {

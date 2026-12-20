@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const envFile = args.includes('--env') ? args[args.indexOf('--env') + 1] : '.env.local';
 const write = args.includes('--write');
 const EXPECTED = new URL('../supabase/expected-schema.json', import.meta.url);
-// ThunderPick's table shares the project; ThunderScout does not own it.
+// The old standalone ThunderPick app's table: not ThunderScout's (picklists live in event_picklists); dropped once retired.
 const IGNORED_TABLES = new Set(['picklists']);
 
 const env = Object.fromEntries(

@@ -21,10 +21,3 @@ export function readExternal(ext: ExternalStats, spec: ExternalKeyMap[string]): 
     }
     return undefined;
 }
-
-/** Which external keys resolve for at least one team (the export page shows the rest as unmapped). */
-export function unmappedExternalKeys(map: ExternalKeyMap, samples: ExternalStats[]): string[] {
-    return Object.entries(map)
-        .filter(([, spec]) => !samples.some(s => readExternal(s, spec) !== undefined))
-        .map(([key]) => key);
-}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from './index';
 import type { Element, FormDefinition } from './types';
+import { dataColumns } from '@/app/lib/picklist/rows';
+import { fieldKey } from '@/app/lib/picklist/fields';
 
 /*
  * Invariants every registered season must satisfy. Adding a season = copying
@@ -63,11 +65,11 @@ for (const [year, game] of Object.entries(GAMES)) {
             }
         });
 
-        it('export columns have unique headers and a Team column first', () => {
-            const headers = game.exportColumns.map(c => c.header);
-            expect(headers[0]).toBe('Team');
-            expect(new Set(headers).size).toBe(headers.length);
-            for (const c of game.exportColumns) if (c.externalKey) expect(game.external[c.externalKey], `external ${c.externalKey}`).toBeDefined();
+        it('picklist column names are unique and never clash with the fixed columns', () => {
+            const names = dataColumns(game).map(c => c.name);
+            expect(new Set(names.map(fieldKey)).size, names.join(', ')).toBe(names.length);
+            for (const n of names) expect(['picklistorder', 'teamnumber', '_nickname']).not.toContain(fieldKey(n));
+            for (const card of game.summaryCards) expect(game.metrics.some(m => m.key === card.metric), card.key).toBe(true);
         });
 
         it('officialScore subtracts fouls from the official total', () => {

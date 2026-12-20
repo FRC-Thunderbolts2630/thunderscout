@@ -19,6 +19,7 @@
     "db:new": "supabase migration new"
   },
   "dependencies": {
+    "@hello-pangea/dnd": "^18.0.1",
     "@heroicons/react": "^2.2.0",
     "@serwist/next": "^9.6.0",
     "@supabase/supabase-js": "^2.120.0",

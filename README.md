@@ -1,8 +1,8 @@
 # ThunderScout
 
 Scouting app for FRC Team 2630 (Thunderbolts): offline-first match scouting, pit scouting, team analytics,
-match strategy and admin tooling, in the same design system as [ThunderPick](https://github.com/FRC-Thunderbolts2630/ThunderPick)
-(which will move into this repo under `/picklist`).
+match strategy, picklists (merged from [ThunderPick](https://github.com/FRC-Thunderbolts2630/ThunderPick), now under `/picklist`)
+and admin tooling.
 
 ## Run it locally
 ```bash
@@ -25,11 +25,12 @@ NEXT_DIST_DIR=.next-qa pnpm build             # production build (emits the serv
 ```
 
 ## Deploy
-- Supabase: `supabase link --project-ref <ref>` (the ThunderPick project) then `pnpm db:push`.
+- Supabase: `supabase link --project-ref <ref>` (project `thunderpick`) then `pnpm db:push`.
 - Vercel: set the variables from `.env.example`. Supabase (`pg_cron`) calls `/api/cron/sync` every 10 minutes; see `docs/deploy.md`.
 
 ## Where things are
-- `src/game/<year>/` season config (form, scoring, derived metrics, export). See `docs/adding-a-season.md`.
+- `src/game/<year>/` season config (form, scoring, derived metrics, analytics metrics). See `docs/adding-a-season.md`.
 - `src/app/lib/offline/` IndexedDB outbox + sync engine; `src/app/sw.ts` service worker; `src/app/lib/qr/` QR handoff.
 - `src/app/lib/analytics/` aggregates, prediction, SPR, coverage; `src/app/lib/assignments/` generator.
-- `src/app/ui/primitives/` shared with ThunderPick (keep identical).
+- `src/app/ui/primitives/` shared UI primitives (from ThunderPick's design system).
+- `src/app/lib/picklist/`, `src/app/ui/picklist/`: the picklist (decisions stored in `event_picklists`, numbers from analytics).

@@ -12,10 +12,10 @@ equally: **bugs** (something behaves wrongly or a test fails) and **changes that
 (the ThunderPick look drifts, an architecture rule is broken, a layout breaks on a phone).
 
 The checks live in the repo; this skill decides which to run and how to read them:
-- unit: `src/**/*.test.ts` (vitest) — game contract, 2026 derived metrics and export columns,
+- unit: `src/**/*.test.ts` (vitest) — game contract (incl. picklist column names), 2026 derived metrics, picklist merge and live-numbers join,
   analytics/SPR, assignment generator, schedule parser, QR payload (including real QR images decoded
   with jsQR, the lead's confirmation code), sync engine (author filter, stuck uploads, timeouts).
-- e2e: `e2e/{auth,roles,scout,qr,admin,game,analytics,match}.spec.ts` (Playwright, Chrome, port 3123, local Supabase,
+- e2e: `e2e/{auth,roles,scout,qr,admin,game,analytics,match,picklist}.spec.ts` (Playwright, Chrome, port 3123, local Supabase,
   `__qa__` data cleaned by global setup/teardown); the `phone` project (Pixel 7) runs every test tagged `@phone`.
 - QR handoff: `e2e/qr.spec.ts` covers generate, multi-code sets, QR made later after a reload, the
   automatic QR on the Saved screen, the Home card, the lead's scan (also offline and through a reload),

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
     HomeIcon, ClipboardDocumentCheckIcon, WrenchScrewdriverIcon, CloudArrowUpIcon, UsersIcon, CalendarDaysIcon,
-    ScaleIcon, ListBulletIcon, TrophyIcon, Cog6ToothIcon, ShieldCheckIcon, FlagIcon, ArrowDownTrayIcon, TruckIcon, QrCodeIcon,
+    ScaleIcon, ListBulletIcon, TrophyIcon, Cog6ToothIcon, ShieldCheckIcon, FlagIcon, TruckIcon, QrCodeIcon,
     UserGroupIcon, TableCellsIcon, ChartBarIcon, AdjustmentsHorizontalIcon, SignalIcon,
 } from '@heroicons/react/24/outline';
 import {
@@ -36,9 +36,8 @@ export const ROUTES: readonly AppRoute[] = [
     { path: '/matches', label: 'Matches', icon: CalendarDaysIcon, activeIcon: CalendarSolid, group: 'analyze', cap: 'viewTeams' },
     { path: '/drive-team', label: 'Drive team', icon: TruckIcon, group: 'analyze', cap: 'strategy' },
     { path: '/compare', label: 'Compare', icon: ScaleIcon, group: 'analyze', cap: 'strategy' },
-    { path: '/admin/export', label: 'Export', icon: ArrowDownTrayIcon, group: 'analyze', cap: 'strategy' },
 
-    { path: '/picklist', label: 'Picklist', icon: ListBulletIcon, activeIcon: ListSolid, group: 'picklist', cap: 'strategy' },
+    { path: '/picklist', label: 'Picklist', icon: ListBulletIcon, activeIcon: ListSolid, group: 'picklist', cap: 'picklist' },
 
     { path: '/admin', label: 'Manage', icon: ShieldCheckIcon, activeIcon: ShieldSolid, group: 'admin', cap: 'manageScouting' },
     { path: '/admin/board', label: 'Scouting board', icon: SignalIcon, group: 'admin', cap: 'manageScouting' },
@@ -71,7 +70,7 @@ export const homeLabel = (role: Role) => (can(role, 'strategy') ? 'Next match' :
 /** API prefixes and the capability they need (longest prefix wins). Pages use ROUTES. */
 const API_CAPS: readonly [string, Cap][] = [
     ['/api/admin/events', 'manageEvent'], ['/api/admin/sync', 'manageEvent'], ['/api/admin/settings', 'manageEvent'],
-    ['/api/admin', 'manageScouting'], ['/api/export', 'strategy'],
+    ['/api/admin', 'manageScouting'], ['/api/picklists', 'picklist'],
 ];
 const matches = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(prefix + '/');
 

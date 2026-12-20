@@ -11,6 +11,21 @@
       "event_id",
       "scouter_id"
     ],
+    "event_picklists": [
+      "computed_columns",
+      "created_at",
+      "created_by",
+      "entries",
+      "event_id",
+      "id",
+      "name",
+      "sort_direction",
+      "sort_order",
+      "team_count",
+      "updated_at",
+      "updated_by",
+      "version"
+    ],
     "event_teams": [
       "event_id",
       "team_number"
