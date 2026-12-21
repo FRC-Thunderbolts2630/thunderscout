@@ -27,4 +27,5 @@ renamed from `thunderpick`) in the **Thunderbolts** Supabase organization (moved
 - UI primitives in `src/app/ui/primitives` are shared with ThunderPick; add new shared components next to them, keep ThunderPick's class patterns (cards `rounded-2xl border border-line/[0.08] bg-surface`, inputs `h-11 rounded-xl`, heroicons only, `.focus-ring`, dialogs become bottom sheets on phones).
 - API routes: zod `schema.ts` beside the route, errors `{ message, reason? }`, `export const dynamic = 'force-dynamic'`.
 - Tests: role/label selectors first, `data-testid` second; e2e data prefixed `__qa__` and cleaned in global teardown.
-- Deploy flow: test locally → PR on GitHub (user amitnili) → Vercel + Supabase.
+- Deploy flow: test locally → PR on GitHub (`FRC-Thunderbolts2630/thunderscout`, **public**: never commit secrets) → merge to `main` deploys
+  to Vercel (Thunderbolts account) automatically. Migrations: `pnpm db:push` (Supabase `thunderscout`, Thunderbolts org).

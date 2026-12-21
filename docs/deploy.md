@@ -1,15 +1,14 @@
 # Deploying ThunderScout
 
-Order agreed with the team: everything is tested locally first, then a PR on GitHub (user `amitnili`),
-then Vercel and Supabase.
+Order agreed with the team: everything is tested locally first, then a PR on GitHub, then Vercel and Supabase.
+Everything belongs to the team (since 2026-12-21): the GitHub repo, the Vercel project and the Supabase project.
 
 ## 1. GitHub
-```bash
-gh auth login                           # as amitnili
-gh repo create amitnili/thunderscout --private --source . --remote origin
-git push -u origin main
-```
-Work on branches and open PRs; `main` is what Vercel deploys.
+Public repo https://github.com/FRC-Thunderbolts2630/thunderscout (organization owners include `thunderbolts2630`).
+It is public because Vercel's free Hobby plan only builds a private repo's commits when they are by the Vercel
+account's owner. So: **never commit a secret** (they live only in Vercel, Supabase and git-ignored `.env*.local`
+files), and commit with your GitHub noreply email (`git config user.email <id>+<login>@users.noreply.github.com`).
+Work on branches and open PRs; every push to `main` deploys to production.
 
 ## 2. Supabase (project `thunderscout`, Thunderbolts organization)
 The project (ref `zmvtjmqludccvyvcoubd`, eu-central-1) belongs to the Thunderbolts Supabase organization; it was
@@ -42,10 +41,12 @@ Check it: `select status, return_message, start_time from cron.job_run_details o
 and `select status_code, left(content, 100) from net._http_response order by id desc limit 3;`
 
 ## 3. Vercel
-Live: https://thunderscout.vercel.app (project `thunderscout`, Hobby plan). Until Vercel's GitHub app has access to the
-repo (Vercel → Project → Settings → Git), deploy from the repo root with `npx vercel deploy --prod --yes`.
+Live: https://thunderscout.vercel.app (project `thunderscout`, Thunderbolts Vercel account, Hobby plan). The project is
+connected to the GitHub repo: a push to `main` deploys production, other branches get preview deployments. Vercel's
+GitHub app is installed on the FRC-Thunderbolts2630 organization with access to this repo (an organization owner
+manages that at GitHub → organization settings → GitHub Apps → Vercel → Configure).
 
-Import the GitHub repo, framework Next.js, build `pnpm build`. Environment variables (Production + Preview):
+Setting up a new project from scratch: import the GitHub repo, framework Next.js, build `pnpm build`. Environment variables (Production + Preview):
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `ADMIN_PASSCODE` (bootstrap / recovery of the admin account only),
 `TBA_API_KEY`, `CRON_SECRET`, `OUR_TEAM=2630`, `NEXT_PUBLIC_OUR_TEAM=2630`, `NEXT_PUBLIC_APP_URL`.
 `vercel.json` pins the functions to `fra1` (Frankfurt), next to the Supabase project (eu-central-1).
