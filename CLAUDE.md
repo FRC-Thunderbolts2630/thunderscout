@@ -2,7 +2,8 @@
 
 FRC Team 2630 (Thunderbolts) scouting app: match scouting (offline-first), pit scouting, team
 analytics, match strategy, picklists, admin tooling. ThunderPick (`/home/nili/Projects/Picklist FRC`, retired 2026-12-21,
-repo archived) lives on as the `/picklist` tab: same design system; the Supabase project keeps its name `thunderpick`.
+repo archived) lives on as the `/picklist` tab: same design system. The Supabase project is `thunderscout` (ref `zmvtjmqludccvyvcoubd`,
+renamed from `thunderpick`) in the **Thunderbolts** Supabase organization (moved there 2026-12-21).
 
 ## Stack
 - Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3.4 (tokens in `src/app/globals.css`, copied from ThunderPick: do not restyle).

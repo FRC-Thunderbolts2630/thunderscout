@@ -25,7 +25,7 @@ NEXT_DIST_DIR=.next-qa pnpm build             # production build (emits the serv
 ```
 
 ## Deploy
-- Supabase: `supabase link --project-ref <ref>` (project `thunderpick`) then `pnpm db:push`.
+- Supabase: `supabase link --project-ref <ref>` (project `thunderscout`, Thunderbolts organization) then `pnpm db:push`.
 - Vercel: set the variables from `.env.example`. Supabase (`pg_cron`) calls `/api/cron/sync` every 10 minutes; see `docs/deploy.md`.
 
 ## Where things are

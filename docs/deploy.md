@@ -11,10 +11,14 @@ git push -u origin main
 ```
 Work on branches and open PRs; `main` is what Vercel deploys.
 
-## 2. Supabase (project `thunderpick`, named after the retired ThunderPick app)
+## 2. Supabase (project `thunderscout`, Thunderbolts organization)
+The project (ref `zmvtjmqludccvyvcoubd`, eu-central-1) belongs to the Thunderbolts Supabase organization; it was
+called `thunderpick` and lived in a personal organization until 2026-12-21. The CLI needs a login that can reach it:
+a Thunderbolts organization member, or a scoped access token from one (project settings, API keys and API key secrets
+read), used with `npx supabase login` or as `SUPABASE_ACCESS_TOKEN`.
 ```bash
-npx supabase login                      # once
-npx supabase link --project-ref <ref>   # the ThunderPick project ref (from SUPABASE_URL)
+npx supabase login                      # once, as a Thunderbolts organization member (see above)
+npx supabase link --project-ref <ref>   # the project ref (from SUPABASE_URL)
 npx supabase migration list --remote    # what is applied, what is pending
 pnpm db:push                            # applies supabase/migrations to the linked project (--remote)
 pnpm db:check --env .env.prod.local     # every table, column and bucket the backend needs: must be all "ok"
