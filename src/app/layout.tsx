@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { inter, rethinkSans } from '@/app/ui/fonts';
-import { Analytics } from '@vercel/analytics/react';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import Providers from '@/app/providers';
 
