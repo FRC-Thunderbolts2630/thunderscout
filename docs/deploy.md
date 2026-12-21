@@ -11,12 +11,12 @@ git push -u origin main
 ```
 Work on branches and open PRs; `main` is what Vercel deploys.
 
-## 2. Supabase (project `thunderpick`, shared with the old ThunderPick app)
+## 2. Supabase (project `thunderpick`, named after the retired ThunderPick app)
 ```bash
 npx supabase login                      # once
 npx supabase link --project-ref <ref>   # the ThunderPick project ref (from SUPABASE_URL)
 npx supabase migration list --remote    # what is applied, what is pending
-pnpm db:push                            # applies supabase/migrations to the linked project (--remote); ThunderPick's old `picklists` table is left untouched
+pnpm db:push                            # applies supabase/migrations to the linked project (--remote)
 pnpm db:check --env .env.prod.local     # every table, column and bucket the backend needs: must be all "ok"
 ```
 Create the private storage bucket `pit-photos` if the migration could not (Dashboard → Storage).
